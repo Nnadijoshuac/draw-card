@@ -19,7 +19,7 @@ export interface DrawWallet {
   signTransaction: (wireTransaction: string) => Promise<string>;
   /**
    * The header card routes ask for. Signed once with the wallet and kept for
-   * the tab's session (55 minutes, under the server's one hour), so the user
+   * the browser (55 minutes, under the server's one hour), so the user
    * signs in once, not on every request.
    */
   cardAuth: () => Promise<string>;
@@ -64,7 +64,7 @@ export function useDrawWallet(): DrawWallet {
     if (!w) throw new Error("No wallet available to sign");
     const key = `draw-card-auth:${w.address}`;
     const now = Math.floor(Date.now() / 1000);
-    const cached = sessionStorage.getItem(key);
+    const cached = localStorage.getItem(key);
     if (cached) {
       const { issuedAt } = JSON.parse(atob(cached)) as { issuedAt: number };
       if (now - issuedAt < AUTH_TTL_SECONDS) return cached;
@@ -79,7 +79,7 @@ export function useDrawWallet(): DrawWallet {
         options: { address: w.address, uiOptions: { title: "Sign in to Draw Card" } },
       });
       const header = btoa(JSON.stringify({ owner: w.address, issuedAt: now, signature: toBase58(signature) }));
-      sessionStorage.setItem(key, header);
+      localStorage.setItem(key, header);
       return header;
     })().finally(() => {
       inFlight.current = null;
