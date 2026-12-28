@@ -14,6 +14,12 @@ importers:
 
   apps/web:
     dependencies:
+      '@draw-card/card':
+        specifier: workspace:*
+        version: link:../../packages/card
+      '@draw-card/vibed':
+        specifier: workspace:*
+        version: link:../../packages/vibed
       '@draw/core':
         specifier: workspace:*
         version: link:../../packages/core
