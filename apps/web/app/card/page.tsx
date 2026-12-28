@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatUsd, type Portfolio, type Quote } from "@draw/shared";
 import { useDrawWallet } from "@/lib/useDrawWallet";
 import { PinSheet } from "@/components/PinSheet";
-import { CardFace } from "@/components/card/CardFace";
+import { CardFace, FINISHES } from "@/components/card/CardFace";
 import { Glyph } from "@/components/card/Glyph";
 import { Keypad } from "@/components/card/Keypad";
 import { Sheet } from "@/components/card/Sheet";
@@ -98,6 +98,9 @@ function SignedOut({ onSignIn }: { onSignIn: () => void }) {
 
 /* --------------------------------------------------------------- signed in */
 
+type Tab = "home" | "card";
+type Txs = { txs: CardTransaction[] | null; codes: { code: string; kind: string; receivedAt: string }[] };
+
 function SignedIn() {
   const wallet = useDrawWallet();
   const api = useMemo(() => cardApi(wallet.cardAuth), [wallet.cardAuth]);
@@ -107,6 +110,8 @@ function SignedIn() {
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [panel, setPanel] = useState<"load" | "style" | null>(null);
+  const [tab, setTab] = useState<Tab>("home");
+  const [activity, setActivity] = useState<Txs>({ txs: null, codes: [] });
 
   const refresh = useCallback(async () => {
     try {
@@ -145,6 +150,13 @@ function SignedIn() {
     return () => clearInterval(t);
   }, [card?.switchingOn, refresh]);
 
+  // Both screens show the same history, so it's read once, here.
+  useEffect(() => {
+    if (!card || card.switchingOn) return;
+    void api.transactions(card.id).then((r) => setActivity((a) => ({ ...a, txs: r.transactions }))).catch(() => setActivity((a) => ({ ...a, txs: [] })));
+    void api.codes(card.id).then((r) => setActivity((a) => ({ ...a, codes: r.codes }))).catch(() => {});
+  }, [api, card?.id, card?.balanceUsd, card?.switchingOn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const account = <Account address={wallet.address!} onSignOut={() => void wallet.logout()} />;
 
   if (card === undefined) {
@@ -159,39 +171,14 @@ function SignedIn() {
     );
   }
 
-  const owed = portfolio ? Number(portfolio.debtUsd) : 0;
-
   return (
-    <Frame status={status} right={account}>
+    <Shell tab={tab} onTab={setTab} status={status} account={account}>
       {error && <Notice>{error}</Notice>}
-
-      <div className="grid gap-12 pt-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-20 lg:pt-14">
-        {/* The card, on the page itself. */}
-        <div className="lg:sticky lg:top-28 lg:self-start">
-          <CardFace finish={style.finish} doodle={style.doodle} last4={card.last4} frozen={card.frozen} className="mx-auto max-w-[540px]" />
-          <button onClick={() => setPanel("style")} className="mx-auto mt-6 flex items-center gap-2 text-[14px] font-medium text-[var(--color-muted)] hover:text-[var(--color-ink)]">
-            <Glyph tone="black" className="h-3.5 opacity-70" /> Make it yours
-          </button>
-        </div>
-
-        <div className="min-w-0">
-          <p className="text-[14px] text-[var(--color-muted)]">{card.frozen ? "Card frozen" : card.switchingOn ? "Card switching on" : "Card balance"}</p>
-          <p className="mt-1 text-[clamp(3rem,7vw,4.5rem)] font-semibold leading-none tracking-[-0.045em] tabular-nums">
-            {formatUsd(String(card.balanceUsd ?? 0))}
-          </p>
-          <p className="mt-4 text-[15px] text-[var(--color-muted)]">
-            {card.switchingOn
-              ? "It switches on a few minutes after its first load. This page checks for you."
-              : owed > 0
-                ? <>Borrowed against your shares so far: <span className="text-[var(--color-ink)] tabular-nums">{formatUsd(String(owed))}</span></>
-                : "Load it from your shares. Nothing gets sold."}
-          </p>
-
-          <CardActions api={api} card={card} onLoad={() => setPanel("load")} onChange={refresh} />
-          <Shares portfolio={portfolio} />
-          <Activity api={api} card={card} />
-        </div>
-      </div>
+      {tab === "home" ? (
+        <HomeView card={card} style={style} portfolio={portfolio} activity={activity} onLoad={() => setPanel("load")} onOpenCard={() => setTab("card")} />
+      ) : (
+        <CardView api={api} card={card} style={style} activity={activity} onLoad={() => setPanel("load")} onCustomize={() => setPanel("style")} onChange={refresh} />
+      )}
 
       <Sheet open={panel === "load"} onClose={() => setPanel(null)} title="Load your card">
         <LoadPanel api={api} card={card} portfolio={portfolio} onStatus={setStatus} onLoaded={() => { void refresh(); void refreshPortfolio(); }} />
@@ -208,7 +195,371 @@ function SignedIn() {
           }}
         />
       </Sheet>
-    </Frame>
+    </Shell>
+  );
+}
+
+/* ------------------------------------------------------------------ shell */
+
+// The layout people already know from card apps: a sidebar on a desktop, a
+// tab bar on a phone, and two places. Home is your money. Card is the card.
+
+const NAV: { id: Tab; label: string; icon: React.ReactNode }[] = [
+  { id: "home", label: "Home", icon: <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1v-9.5Z" /> },
+  { id: "card", label: "Card", icon: <><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 10h19" /></> },
+];
+
+function NavIcon({ children }: { children: React.ReactNode }) {
+  return (
+    <svg viewBox="0 0 24 24" className="h-[22px] w-[22px]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      {children}
+    </svg>
+  );
+}
+
+function Shell({ tab, onTab, status, account, children }: { tab: Tab; onTab: (t: Tab) => void; status: string | null; account: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="min-h-screen bg-[#f3f3f1]">
+      <aside className="fixed inset-y-0 left-0 hidden w-[232px] flex-col px-5 py-7 lg:flex">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/brand/draw-black.svg" alt="Draw" className="ml-3 h-[19px] w-auto self-start" />
+        <nav className="mt-10 flex flex-col gap-1">
+          {NAV.map((n) => (
+            <button
+              key={n.id}
+              onClick={() => onTab(n.id)}
+              aria-current={tab === n.id ? "page" : undefined}
+              className={`flex items-center gap-3 rounded-full px-3 py-2.5 text-[15px] font-medium transition-colors ${tab === n.id ? "bg-white text-[var(--color-ink)]" : "text-[var(--color-muted)] hover:text-[var(--color-ink)]"}`}
+            >
+              <NavIcon>{n.icon}</NavIcon>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <div className="lg:pl-[232px]">
+        <header className="sticky top-0 z-30 bg-[#f3f3f1]/90 backdrop-blur-md">
+          <div className="mx-auto flex h-16 max-w-[1080px] items-center justify-between px-5 lg:h-20 lg:px-10">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/draw-black.svg" alt="Draw" className="h-[17px] w-auto lg:hidden" />
+            <h1 className="hidden text-[22px] font-semibold tracking-[-0.02em] lg:block">{tab === "home" ? "Home" : "Your card"}</h1>
+            <div className="flex items-center gap-3">
+              {status && <span className="shimmer rounded-full px-4 py-1.5 text-[13px] font-medium text-[var(--color-accent-ink)]">{status}</span>}
+              {account}
+            </div>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1080px] px-5 pb-32 lg:px-10 lg:pb-16">{children}</main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex justify-around border-t border-[#e6e6e3] bg-white/95 pb-[max(env(safe-area-inset-bottom),10px)] pt-2 backdrop-blur-md lg:hidden">
+        {NAV.map((n) => (
+          <button key={n.id} onClick={() => onTab(n.id)} className={`flex w-24 flex-col items-center gap-1 py-1 text-[12px] font-medium ${tab === n.id ? "text-[var(--color-ink)]" : "text-[#a3a3a8]"}`}>
+            <NavIcon>{n.icon}</NavIcon>
+            {n.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** One fact, one number. Tiles sit on the page and never inside each other. */
+function Tile({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <section className={`rounded-[24px] bg-white p-5 lg:p-6 ${className}`}>{children}</section>;
+}
+
+function TileLabel({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between">
+      <h2 className="text-[14px] font-medium text-[var(--color-muted)]">{children}</h2>
+      {right}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------- home */
+
+function HomeView({ card, style, portfolio, activity, onLoad, onOpenCard }: {
+  card: CardSummary; style: CardStyle; portfolio: Portfolio | null; activity: Txs; onLoad: () => void; onOpenCard: () => void;
+}) {
+  const owed = portfolio ? Number(portfolio.debtUsd) : 0;
+  const room = portfolio ? cardRoom(portfolio.availableToSpendUsd) : null;
+  const position = portfolio?.positions[0];
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-8">
+      <div className="min-w-0 space-y-5">
+        <div className="pb-3 pt-4 lg:pt-2">
+          <p className="text-[14px] text-[var(--color-muted)]">{card.frozen ? "Card frozen" : card.switchingOn ? "Card switching on" : "Card balance"}</p>
+          <p className="mt-1 text-[clamp(3rem,8vw,4.25rem)] font-semibold leading-none tracking-[-0.045em] tabular-nums">{formatUsd(String(card.balanceUsd ?? 0))}</p>
+          {card.switchingOn && <p className="mt-3 text-[14px] text-[var(--color-muted)]">It switches on a few minutes after its first load. This page checks for you.</p>}
+          <div className="mt-6 flex gap-3">
+            <button onClick={onLoad} disabled={card.frozen} className="flex-1 rounded-full bg-[var(--color-accent)] py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)] disabled:opacity-35 sm:flex-none sm:px-9">
+              Load card
+            </button>
+            <button onClick={onOpenCard} className="flex-1 rounded-full bg-white py-3.5 text-[15px] font-medium transition-colors hover:bg-[#ebebe8] sm:flex-none sm:px-9">
+              Card details
+            </button>
+          </div>
+        </div>
+
+        <Codes codes={activity.codes} />
+
+        {/* The card, small, on a phone. On a desktop it has its own column. */}
+        <button onClick={onOpenCard} className="flex w-full items-center gap-4 rounded-[24px] bg-white p-4 text-left lg:hidden">
+          <span className="block h-[51px] w-20 shrink-0 overflow-hidden rounded-[6px]">
+            <span className="block w-[320px] origin-top-left scale-[0.25]">
+              <CardFace finish={style.finish} doodle={style.doodle} frozen={card.frozen} />
+            </span>
+          </span>
+          <span className="flex-1">
+            <span className="block text-[15px] font-medium">Draw Visa{card.last4 ? ` ••${card.last4}` : ""}</span>
+            <span className="block text-[13px] text-[var(--color-muted)]">{card.frozen ? "Frozen" : "Apple Pay, Google Pay, online"}</span>
+          </span>
+          <Chevron />
+        </button>
+
+        {portfolio && (
+          <div className="grid grid-cols-2 gap-5 sm:grid-cols-3">
+            <Tile>
+              <TileLabel>Your shares</TileLabel>
+              <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{formatUsd(portfolio.positions.reduce((t, p) => t + Number(p.valueUsd), 0).toFixed(2))}</p>
+              {position && <p className="mt-1 text-[13px] text-[var(--color-muted)] tabular-nums">{Number(position.amount).toLocaleString(undefined, { maximumFractionDigits: 2 })} {position.symbol.replace(/x$/, "")}</p>}
+            </Tile>
+            <Tile>
+              <TileLabel>Borrowed</TileLabel>
+              <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{formatUsd(String(owed))}</p>
+              <p className="mt-1 text-[13px] text-[var(--color-muted)]">Pay back any time</p>
+            </Tile>
+            <Tile className="col-span-2 sm:col-span-1">
+              <TileLabel>You can still load</TileLabel>
+              <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{room ? formatUsd(room) : "—"}</p>
+              <p className="mt-1 text-[13px] text-[var(--color-muted)]">Nothing gets sold</p>
+            </Tile>
+          </div>
+        )}
+
+        <Safety portfolio={portfolio} />
+
+        <Tile>
+          <ActivityList activity={activity} limit={5} title="Recent activity" />
+        </Tile>
+      </div>
+
+      <aside className="hidden lg:block">
+        <div className="sticky top-24">
+          <button onClick={onOpenCard} className="block w-full transition-transform duration-300 hover:-translate-y-1">
+            <CardFace finish={style.finish} doodle={style.doodle} last4={card.last4} frozen={card.frozen} />
+          </button>
+          <p className="mt-5 text-center text-[14px] text-[var(--color-muted)]">
+            Draw Visa{card.last4 ? ` ••${card.last4}` : ""} · {FINISH_NAME[style.finish]}
+          </p>
+        </div>
+      </aside>
+    </div>
+  );
+}
+
+const FINISH_NAME = Object.fromEntries(FINISHES.map((f) => [f.id, f.name])) as Record<CardStyle["finish"], string>;
+
+function Chevron() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5 text-[#b5b5ba]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+      <path d="m9 6 6 6-6 6" />
+    </svg>
+  );
+}
+
+/**
+ * What keeps the shares safe. One bar: today's price at the right, the price
+ * at which shares would be sold at the left. With a single collateral, the
+ * sale price is today's price divided by the health factor.
+ */
+function Safety({ portfolio }: { portfolio: Portfolio | null }) {
+  const p = portfolio?.positions[0];
+  if (!portfolio || !p) return null;
+  const hf = portfolio.healthFactor ? Number(portfolio.healthFactor) : null;
+  const price = Number(p.priceUsd);
+  const sellAt = hf && hf > 0 && Number(portfolio.debtUsd) > 0 ? price / hf : null;
+  if (!sellAt) return null;
+  const room = Math.max(0, Math.min(1, 1 - sellAt / price));
+  const name = p.symbol.replace(/x$/, "");
+  return (
+    <Tile>
+      <TileLabel right={<span className="rounded-full bg-[var(--color-positive-bg)] px-2.5 py-1 text-[12px] font-medium text-[var(--color-positive)]">Safe</span>}>
+        How far {name} can fall
+      </TileLabel>
+      <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em]">{Math.round(room * 100)}% before any share is sold</p>
+      <div className="relative mt-5 h-2 rounded-full bg-[#ececea]">
+        <div className="absolute inset-y-0 right-0 rounded-full bg-[var(--color-positive)]" style={{ width: `${room * 100}%` }} />
+      </div>
+      <div className="mt-2.5 flex justify-between text-[13px] text-[var(--color-muted)] tabular-nums">
+        <span>Sold at {formatUsd(String(sellAt))}</span>
+        <span>Today {formatUsd(String(price))}</span>
+      </div>
+    </Tile>
+  );
+}
+
+function Codes({ codes }: { codes: Txs["codes"] }) {
+  if (codes.length === 0) return null;
+  return (
+    <Tile className="bg-[var(--color-accent)] text-white">
+      <p className="text-[14px] font-medium opacity-80">A shop is asking for this code</p>
+      {codes.map((c) => (
+        <p key={c.receivedAt} className="mt-1 text-[32px] font-semibold tabular-nums tracking-[0.18em]">{c.code}</p>
+      ))}
+    </Tile>
+  );
+}
+
+/* ------------------------------------------------------------------- card */
+
+const ICONS: Record<string, React.ReactNode> = {
+  load: <path d="M12 5v14M5 12h14" />,
+  details: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
+  freeze: <><path d="M12 2v20M4.9 6.5l14.2 11M4.9 17.5l14.2-11" /></>,
+  style: <><path d="M4 20c2-1 3.5-3.5 6-6l7.5-7.5a2.1 2.1 0 0 0-3-3L7 11c-2.5 2.5-5 4-6 6" /><path d="m13 6 5 5" /></>,
+};
+
+function Control({ icon, label, onClick, disabled, on }: { icon: string; label: string; onClick: () => void; disabled?: boolean; on?: boolean }) {
+  return (
+    <button onClick={onClick} disabled={disabled} className="group flex flex-1 flex-col items-center gap-2 disabled:opacity-35 sm:w-[84px] sm:flex-none">
+      <span className={`grid h-14 w-14 place-items-center rounded-full transition-colors ${on ? "bg-[var(--color-ink)] text-white" : "bg-white text-[var(--color-ink)] group-hover:bg-[#ebebe8]"}`}>
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[icon]}</svg>
+      </span>
+      <span className="text-[13px] font-medium">{label}</span>
+    </button>
+  );
+}
+
+function CardView({ api, card, style, activity, onLoad, onCustomize, onChange }: {
+  api: Api; card: CardSummary; style: CardStyle; activity: Txs; onLoad: () => void; onCustomize: () => void; onChange: () => void;
+}) {
+  const [details, setDetails] = useState<Awaited<ReturnType<Api["reveal"]>> | null>(null);
+  const [link, setLink] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ready = !card.switchingOn && card.last4 != null;
+
+  async function run(fn: () => Promise<void>) {
+    setBusy(true);
+    setNote(null);
+    try {
+      await fn();
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const reveal = () => run(async () => {
+    if (details) return setDetails(null);
+    const d = await api.reveal(card.id);
+    if (d.detailsUrl) window.open(d.detailsUrl, "_blank", "noopener");
+    else setDetails(d);
+  });
+
+  return (
+    <div className="grid gap-8 pt-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-10 lg:pt-2">
+      <div className="lg:sticky lg:top-24 lg:self-start">
+        <CardFace finish={style.finish} doodle={style.doodle} last4={card.last4} frozen={card.frozen} className="mx-auto max-w-[480px]" />
+        <div className="mx-auto mt-8 flex max-w-[480px] justify-between sm:justify-center sm:gap-4">
+          <Control icon="load" label="Load" onClick={onLoad} disabled={card.frozen} />
+          <Control icon="details" label={details ? "Hide" : "Details"} onClick={() => void reveal()} disabled={!ready || busy} on={!!details} />
+          <Control icon="freeze" label={card.frozen ? "Unfreeze" : "Freeze"} onClick={() => void run(async () => { await api.freeze(card.id, !card.frozen); onChange(); })} disabled={busy} on={card.frozen} />
+          <Control icon="style" label="Make it yours" onClick={onCustomize} />
+        </div>
+        <button
+          disabled={!ready || busy}
+          onClick={() => void run(async () => {
+            const w = await api.walletLink(card.id);
+            if (w.wallet_link) setLink(w.wallet_link);
+            else setNote("This card is added by hand: open your wallet app, tap +, and type in the card details.");
+          })}
+          className="mx-auto mt-7 flex w-full max-w-[480px] items-center justify-center gap-2 rounded-full bg-black py-3.5 text-[15px] font-medium text-white disabled:opacity-35"
+        >
+          <svg viewBox="0 0 24 24" className="h-[18px] w-[18px]" fill="currentColor" aria-hidden><path d="M16.4 12.6c0-2.6 2.1-3.8 2.2-3.9-1.2-1.8-3.1-2-3.7-2-1.6-.2-3.1.9-3.9.9-.8 0-2-.9-3.4-.9-1.7 0-3.3 1-4.2 2.6-1.8 3.1-.5 7.7 1.3 10.2.9 1.2 1.9 2.6 3.2 2.6 1.3-.1 1.8-.8 3.3-.8 1.6 0 2 .8 3.4.8 1.4 0 2.3-1.3 3.1-2.5 1-1.4 1.4-2.8 1.4-2.9-.1 0-2.7-1-2.7-4.1ZM13.9 5c.7-.9 1.2-2 1-3.2-1 0-2.3.7-3 1.6-.7.8-1.2 2-1.1 3.1 1.2.1 2.3-.6 3.1-1.5Z" /></svg>
+          Add to Apple Wallet
+        </button>
+        {link && (
+          <p className="mx-auto mt-4 max-w-[480px] text-center text-[14px]">
+            <a href={link} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--color-accent)] underline underline-offset-4">Open this on your phone</a>
+            <span className="text-[var(--color-muted)]"> to add the card. The link works once.</span>
+          </p>
+        )}
+        {note && <p className="mx-auto mt-4 max-w-[480px] text-center text-[14px] text-[var(--color-muted)]">{note}</p>}
+      </div>
+
+      <div className="min-w-0 space-y-5">
+        <Codes codes={activity.codes} />
+        <Tile>
+          <TileLabel>Card details</TileLabel>
+          <dl className="mt-2 divide-y divide-[#efefed] text-[15px]">
+            {[
+              ["Card number", details?.number?.replace(/(\d{4})(?=\d)/g, "$1 ") ?? `•••• •••• •••• ${card.last4 ?? "····"}`],
+              ["Expires", details?.expiry ?? "••/••"],
+              ["CVV", details?.cvv ?? "•••"],
+              ...(details?.billingAddress ? [["Billing address", details.billingAddress]] : []),
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-6 py-3.5">
+                <dt className="text-[var(--color-muted)]">{k}</dt>
+                <dd className="text-right tabular-nums">{v}</dd>
+              </div>
+            ))}
+          </dl>
+          {!details && (
+            <button onClick={() => void reveal()} disabled={!ready || busy} className="mt-2 text-[14px] font-medium text-[var(--color-accent)] disabled:opacity-35">
+              Show details
+            </button>
+          )}
+        </Tile>
+        <Tile>
+          <ActivityList activity={activity} title="Card activity" />
+        </Tile>
+      </div>
+    </div>
+  );
+}
+
+/* --------------------------------------------------------------- activity */
+
+function ActivityList({ activity, limit, title }: { activity: Txs; limit?: number; title: string }) {
+  const [all, setAll] = useState(false);
+  const txs = activity.txs ?? [];
+  const shown = limit && !all ? txs.slice(0, limit) : txs;
+  return (
+    <>
+      <TileLabel right={limit && txs.length > limit ? <button onClick={() => setAll((a) => !a)} className="text-[14px] font-medium text-[var(--color-accent)]">{all ? "Show less" : "See all"}</button> : null}>
+        {title}
+      </TileLabel>
+      {activity.txs && txs.length === 0 && <p className="mt-4 text-[15px] text-[var(--color-muted)]">Nothing yet. Your first load shows up here.</p>}
+      <ul className="mt-1">
+        {shown.map((t) => {
+          const topup = t.type === "topup" || t.amount_usd > 0;
+          return (
+            <li key={t.id} className="flex items-center gap-4 py-3">
+              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${topup ? "bg-[var(--color-accent-bg)]" : "bg-[#f1f1ef]"}`}>
+                {topup ? <Glyph className="h-[18px]" /> : <span className="text-[15px] font-semibold text-[var(--color-muted)]">{t.description.slice(0, 1)}</span>}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{topup ? "Loaded from your shares" : t.description}</span>
+                <span className="block text-[13px] text-[var(--color-muted)]">
+                  {new Date(t.date).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  {t.decline_reason && <span className="text-[var(--color-danger)]"> · Declined: {t.decline_reason}</span>}
+                </span>
+              </span>
+              <span className={`text-[15px] font-medium tabular-nums ${topup ? "text-[var(--color-positive)]" : ""}`}>
+                {topup ? "+" : "−"}{formatUsd(String(Math.abs(t.amount_usd)))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -440,183 +791,3 @@ function LoadPanel({
   );
 }
 
-/* ---------------------------------------------------------------- actions */
-
-const ICONS: Record<string, React.ReactNode> = {
-  load: <path d="M12 5v14M5 12h14" />,
-  details: <><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>,
-  wallet: <><rect x="6" y="2" width="12" height="20" rx="3" /><path d="M11 18h2" /></>,
-  freeze: <><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
-};
-
-function Action({ icon, label, onClick, disabled, primary }: { icon: string; label: string; onClick: () => void; disabled?: boolean; primary?: boolean }) {
-  return (
-    <button onClick={onClick} disabled={disabled} className="group flex w-[72px] flex-col items-center gap-2 disabled:opacity-35">
-      <span className={`grid h-14 w-14 place-items-center rounded-full transition-colors ${primary ? "bg-[var(--color-accent)] text-white group-hover:bg-[var(--color-accent-ink)]" : "bg-[#eeeef0] text-[var(--color-ink)] group-hover:bg-[#e4e4e8]"}`}>
-        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{ICONS[icon]}</svg>
-      </span>
-      <span className="text-[13px] font-medium">{label}</span>
-    </button>
-  );
-}
-
-function CardActions({ api, card, onLoad, onChange }: { api: Api; card: CardSummary; onLoad: () => void; onChange: () => void }) {
-  const [details, setDetails] = useState<Awaited<ReturnType<Api["reveal"]>> | null>(null);
-  const [link, setLink] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const ready = !card.switchingOn && card.last4 != null;
-
-  async function run(fn: () => Promise<void>) {
-    setBusy(true);
-    setNote(null);
-    try {
-      await fn();
-    } catch (e) {
-      setNote(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="mt-10">
-      <div className="flex gap-3 sm:gap-5">
-        <Action icon="load" label="Load" primary onClick={onLoad} disabled={card.frozen} />
-        <Action icon="details" label={details ? "Hide" : "Details"} disabled={!ready || busy} onClick={() => void run(async () => {
-          if (details) return setDetails(null);
-          const d = await api.reveal(card.id);
-          if (d.detailsUrl) window.open(d.detailsUrl, "_blank", "noopener");
-          else setDetails(d);
-        })} />
-        <Action icon="wallet" label="Apple Pay" disabled={!ready || busy} onClick={() => void run(async () => {
-          const w = await api.walletLink(card.id);
-          if (w.wallet_link) setLink(w.wallet_link);
-          else setNote("This card is added by hand: open your wallet app, tap +, and type in the card details.");
-        })} />
-        <Action icon="freeze" label={card.frozen ? "Unfreeze" : "Freeze"} disabled={busy} onClick={() => void run(async () => {
-          await api.freeze(card.id, !card.frozen);
-          onChange();
-        })} />
-      </div>
-
-      {details && (
-        <dl className="pop-in mt-8 divide-y divide-[var(--color-line)] text-[15px]">
-          {[
-            ["Card number", details.number?.replace(/(\d{4})(?=\d)/g, "$1 ")],
-            ["Expires", details.expiry],
-            ["CVV", details.cvv],
-            ...(details.billingAddress ? [["Billing address", details.billingAddress]] : []),
-          ].map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-6 py-3">
-              <dt className="text-[var(--color-muted)]">{k}</dt>
-              <dd className="text-right tabular-nums">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {link && (
-        <p className="mt-6 text-[14px]">
-          <a href={link} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--color-accent)] underline underline-offset-4">Open this on your phone</a>
-          <span className="text-[var(--color-muted)]"> to add the card. The link works once.</span>
-        </p>
-      )}
-      {note && <p className="mt-6 text-[14px] text-[var(--color-muted)]">{note}</p>}
-    </section>
-  );
-}
-
-/* ----------------------------------------------------------------- shares */
-
-/**
- * What's behind the card. One bar: today's price at the right, the price at
- * which shares would be sold at the left. With a single collateral, the sale
- * price is today's price divided by the health factor.
- */
-function Shares({ portfolio }: { portfolio: Portfolio | null }) {
-  if (!portfolio || portfolio.positions.length === 0) return null;
-  const hf = portfolio.healthFactor ? Number(portfolio.healthFactor) : null;
-  return (
-    <section className="mt-16">
-      <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--color-muted)]">Behind your card</h2>
-      {portfolio.positions.map((p) => {
-        const price = Number(p.priceUsd);
-        const sellAt = hf && hf > 0 && Number(portfolio.debtUsd) > 0 ? price / hf : null;
-        const room = sellAt ? Math.max(0, Math.min(1, 1 - sellAt / price)) : 1;
-        const name = p.symbol.replace(/x$/, "");
-        return (
-          <div key={p.mint} className="mt-5">
-            <div className="flex items-baseline justify-between">
-              <p className="text-[17px] font-medium">{Number(p.amount).toLocaleString(undefined, { maximumFractionDigits: 2 })} {name} shares</p>
-              <p className="text-[17px] font-semibold tabular-nums">{formatUsd(p.valueUsd)}</p>
-            </div>
-            {sellAt ? (
-              <>
-                <div className="relative mt-5 h-1.5 rounded-full bg-[#e9e9ec]">
-                  <div className="absolute inset-y-0 right-0 rounded-full bg-[var(--color-positive)]" style={{ width: `${room * 100}%` }} />
-                </div>
-                <div className="mt-2.5 flex justify-between text-[13px] text-[var(--color-muted)] tabular-nums">
-                  <span>Sold at {formatUsd(String(sellAt))}</span>
-                  <span>Today {formatUsd(String(price))}</span>
-                </div>
-                <p className="mt-3 text-[14px] text-[var(--color-muted)]">{name} would have to fall {Math.round(room * 100)}% before any shares are sold.</p>
-              </>
-            ) : (
-              <p className="mt-2 text-[14px] text-[var(--color-muted)]">Nothing borrowed against them yet.</p>
-            )}
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
-/* --------------------------------------------------------------- activity */
-
-function Activity({ api, card }: { api: Api; card: CardSummary }) {
-  const [txs, setTxs] = useState<CardTransaction[] | null>(null);
-  const [codes, setCodes] = useState<{ code: string; kind: string; receivedAt: string }[]>([]);
-
-  useEffect(() => {
-    if (card.switchingOn) return;
-    void api.transactions(card.id).then((r) => setTxs(r.transactions)).catch(() => setTxs([]));
-    void api.codes(card.id).then((r) => setCodes(r.codes)).catch(() => {});
-  }, [api, card.id, card.balanceUsd, card.switchingOn]);
-
-  return (
-    <section className="mt-16">
-      {codes.length > 0 && (
-        <div className="mb-10">
-          <p className="text-[13px] font-medium text-[var(--color-accent)]">A shop is asking for this code</p>
-          {codes.map((c) => (
-            <p key={c.receivedAt} className="mt-1 text-[32px] font-semibold tabular-nums tracking-[0.18em]">{c.code}</p>
-          ))}
-        </div>
-      )}
-      <h2 className="text-[13px] font-medium uppercase tracking-[0.08em] text-[var(--color-muted)]">Activity</h2>
-      {txs && txs.length === 0 && <p className="mt-4 text-[15px] text-[var(--color-muted)]">Nothing yet. Your first load shows up here.</p>}
-      <ul className="mt-2">
-        {(txs ?? []).map((t) => {
-          const topup = t.type === "topup" || t.amount_usd > 0;
-          return (
-            <li key={t.id} className="flex items-center gap-4 py-3.5">
-              <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${topup ? "bg-[var(--color-accent-bg)]" : "bg-[#eeeef0]"}`}>
-                {topup ? <Glyph className="h-[18px]" /> : <span className="text-[15px] font-semibold text-[var(--color-muted)]">{t.description.slice(0, 1)}</span>}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-[15px] font-medium">{topup ? "Loaded from your shares" : t.description}</span>
-                <span className="block text-[13px] text-[var(--color-muted)]">
-                  {new Date(t.date).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
-                  {t.decline_reason && <span className="text-[var(--color-danger)]"> · Declined: {t.decline_reason}</span>}
-                </span>
-              </span>
-              <span className={`text-[15px] font-medium tabular-nums ${topup ? "text-[var(--color-positive)]" : ""}`}>
-                {topup ? "+" : "−"}{formatUsd(String(Math.abs(t.amount_usd)))}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-    </section>
-  );
-}

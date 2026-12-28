@@ -1,5 +1,7 @@
 "use client";
 
+import { useId } from "react";
+
 // The card, drawn the way premium cards are made: an almost empty face. The
 // Draw mark, a chip, contactless, VISA. No number and no balance on the
 // front; those belong in the app. The holder's own drawing, if they made one,
@@ -64,16 +66,19 @@ export function CardFace({
 }
 
 function Chip({ className = "" }: { className?: string }) {
+  // Each chip needs its own gradient id: a shared one vanishes when the
+  // first card on the page is hidden.
+  const id = useId();
   return (
     <svg viewBox="0 0 52 40" className={className} aria-hidden>
       <defs>
-        <linearGradient id="chip" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#f6e3a6" />
           <stop offset="0.5" stopColor="#d6b15c" />
           <stop offset="1" stopColor="#b48a35" />
         </linearGradient>
       </defs>
-      <rect x="0.5" y="0.5" width="51" height="39" rx="7" fill="url(#chip)" stroke="rgb(0 0 0 / .18)" />
+      <rect x="0.5" y="0.5" width="51" height="39" rx="7" fill={`url(#${id})`} stroke="rgb(0 0 0 / .18)" />
       <g fill="none" stroke="rgb(90 64 20 / .45)" strokeWidth="1.2">
         <path d="M0 14h16v12H0M52 14H36v12h16M16 0v14M36 0v14M16 40V26M36 40V26M16 20h20" />
         <rect x="16" y="9" width="20" height="22" rx="4" />
