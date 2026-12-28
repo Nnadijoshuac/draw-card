@@ -64,8 +64,12 @@ function SignedIn() {
 
   const refreshPortfolio = useCallback(async () => {
     if (!wallet.address) return;
-    const res = await fetch(`/api/positions?owner=${encodeURIComponent(wallet.address)}`);
-    if (res.ok) setPortfolio((await res.json()) as Portfolio);
+    try {
+      const res = await fetch(`/api/positions?owner=${encodeURIComponent(wallet.address)}`);
+      if (res.ok) setPortfolio((await res.json()) as Portfolio);
+    } catch {
+      /* the figures are guidance; the server re-reads everything before a load */
+    }
   }, [wallet.address]);
 
   useEffect(() => {
@@ -237,7 +241,12 @@ function LoadCard({
     return () => clearTimeout(t);
   }, [valid, borrow, wallet.address]);
 
+  const loading = useRef(false);
+
   async function load() {
+    // One load per confirmation, whatever calls this twice.
+    if (loading.current) return;
+    loading.current = true;
     setPhase("loading");
     setError(null);
     try {
@@ -263,6 +272,8 @@ function LoadCard({
       setError(e instanceof Error ? e.message : String(e));
       setPhase("failed");
       session.current = `load-${crypto.randomUUID()}`;
+    } finally {
+      loading.current = false;
     }
   }
 
