@@ -78,6 +78,11 @@ async function main(): Promise<void> {
   };
   console.log(`submit   ${submitted.status} ${submitted.signature}`);
 
+  // The same load sent again must not borrow or pay a second time.
+  const twice = await fetch(`${base}/api/tx/submit`, { method: "POST", headers, body: JSON.stringify({ transaction: signed, buildToken: load.buildToken }) });
+  console.log(`again    same load submitted twice -> ${twice.status}`);
+  if (twice.status !== 409) throw new Error("a card load could be paid twice");
+
   const status = (await call("GET", `/api/card/payment/${load.load.paymentId}`)) as { status: string };
   console.log(`payment  ${status.status}`);
   const cards = (await call("GET", "/api/card")) as { cards: { id: string; balanceUsd: number | null }[] };
