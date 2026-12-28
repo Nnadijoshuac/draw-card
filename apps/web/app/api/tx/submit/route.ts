@@ -10,6 +10,7 @@ import { receiptFor, verify } from "@/lib/buildToken";
 import { resolveMerchant } from "@/lib/merchants";
 import { notifyMerchant } from "@/lib/webhooks";
 import { handleApiError, jsonError } from "@/lib/api";
+import { sandboxPayee, vibed } from "@/lib/vibed";
 
 export const dynamic = "force-dynamic";
 
@@ -141,6 +142,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // A card load: Vibed watches its own address and loads the card itself.
+    // On the fork that address is a stand-in Vibed can't see, so in test mode
+    // we tell the sandbox the payment arrived. Never with a live key.
+    let card: { cardId: string; paymentId: string } | null = null;
+    if (claims.kind === "card_load" && claims.cardId && claims.paymentId) {
+      card = { cardId: claims.cardId, paymentId: claims.paymentId };
+      if (outcome === "confirmed" && sandboxPayee()) {
+        await vibed().sandbox.pay(claims.paymentId).catch((e: unknown) => console.error("[draw-card:sandbox-pay]", e));
+      }
+    }
+
     // Tell the merchant, but only about a confirmed payment, and only the
     // merchant and amount resolved when the transaction was built.
     //
@@ -180,6 +192,7 @@ export async function POST(request: NextRequest) {
       computeUnits: simulation.value.unitsConsumed?.toString() ?? null,
       // Whether the shop has been told yet. The payment stands either way.
       notified,
+      card,
     });
   } catch (error) {
     return handleApiError(error);
