@@ -172,3 +172,95 @@ input[inputmode="decimal"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------------------------------------------------------------------------
+ * Draw Card. One object carries the brand: the card. Its sheen follows the
+ * pointer (or the phone's tilt), the way light moves on a real foil card.
+ * ------------------------------------------------------------------------- */
+
+.stage {
+  background:
+    radial-gradient(55% 65% at 18% 22%, rgb(255 190 225 / 0.75), transparent 70%),
+    radial-gradient(55% 60% at 85% 80%, rgb(160 238 210 / 0.7), transparent 70%),
+    radial-gradient(50% 55% at 82% 12%, rgb(236 250 160 / 0.6), transparent 70%),
+    radial-gradient(70% 80% at 45% 60%, rgb(110 124 255 / 0.65), transparent 75%),
+    #c9cdff;
+}
+
+.grain::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.18;
+  mix-blend-mode: soft-light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.card-art {
+  --mx: 50%;
+  --my: 30%;
+  --rx: 0deg;
+  --ry: 0deg;
+  transform: perspective(1100px) rotateX(var(--rx)) rotateY(var(--ry));
+  transition: transform 600ms var(--ease-out);
+  background:
+    radial-gradient(120% 90% at 0% 0%, #4a58ff 0%, transparent 55%),
+    linear-gradient(135deg, #2b3bff 0%, #1f2bd6 55%, #1a1f9e 100%);
+  box-shadow:
+    0 1px 0 rgb(255 255 255 / 0.35) inset,
+    0 30px 60px -24px rgb(31 43 214 / 0.55),
+    0 12px 24px -12px rgb(11 13 18 / 0.25);
+}
+
+.card-art:hover {
+  transition-duration: 120ms;
+}
+
+/* The foil. Pearl tones at low strength, centred on the light. */
+.card-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  mix-blend-mode: color-dodge;
+  opacity: 0.75;
+  background:
+    radial-gradient(55% 45% at var(--mx) var(--my), rgb(255 255 255 / 0.55), transparent 65%),
+    conic-gradient(from 210deg at var(--mx) var(--my),
+      rgb(255 182 222 / 0.0), rgb(255 182 222 / 0.35), rgb(167 243 208 / 0.35),
+      rgb(196 181 253 / 0.4), rgb(236 252 150 / 0.25), rgb(255 182 222 / 0.0));
+  pointer-events: none;
+}
+
+.chip {
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  background: rgb(255 255 255 / 0.55);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  box-shadow: 0 10px 30px -14px rgb(31 43 214 / 0.35);
+}
+
+@keyframes drift {
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(var(--tilt, 0deg));
+  }
+}
+
+.drift {
+  transform: rotate(var(--tilt, 0deg));
+  animation: drift 6s ease-in-out infinite;
+}
+
+/* A status pill while money moves: a slow shimmer, never a spinner. */
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.shimmer {
+  background: linear-gradient(90deg, var(--color-accent-bg) 0%, #fff 50%, var(--color-accent-bg) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+}
