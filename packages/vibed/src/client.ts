@@ -118,6 +118,14 @@ export class VibedClient {
     );
   }
 
+  /** One-time codes from the last 30 minutes, such as 3-D Secure checks. */
+  codes(cardId: string) {
+    return this.request<{ codes: { code: string; kind: string; received_at: string }[]; wallet_code_status?: string }>(
+      "GET",
+      `/cards/${encodeURIComponent(cardId)}/codes`,
+    );
+  }
+
   walletCode(cardId: string) {
     return this.request<{ id: string; status: "link" | "manual"; wallet_link?: string }>(
       "POST",
