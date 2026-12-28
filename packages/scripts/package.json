@@ -1,0 +1,9 @@
+{
+  "name": "@draw-card/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "typecheck": "tsc --noEmit" },
+  "dependencies": { "@draw-card/vibed": "workspace:*" },
+  "devDependencies": { "typescript": "^5.6.3", "tsx": "^4.19.2", "@types/node": "^22.10.0" }
+}
