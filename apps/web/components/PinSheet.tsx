@@ -36,17 +36,25 @@ export function PinSheet({
   const press = useCallback(
     (digit: string) => {
       if (busy) return;
-      setPin((current) => {
-        const next = (current + digit).slice(0, PIN_LENGTH);
-        if (next.length === PIN_LENGTH) {
-          // Let the last dot paint before the sheet changes underneath.
-          setTimeout(() => onConfirm(next), 140);
-        }
-        return next;
-      });
+      // A pure updater. React may run it twice; confirming from in here once
+      // sent a card load twice.
+      setPin((current) => (current + digit).slice(0, PIN_LENGTH));
     },
-    [busy, onConfirm],
+    [busy],
   );
+
+  // Confirm exactly once per full PIN, after the last dot has painted.
+  const confirmed = useRef(false);
+  useEffect(() => {
+    if (pin.length < PIN_LENGTH) {
+      confirmed.current = false;
+      return;
+    }
+    if (confirmed.current) return;
+    confirmed.current = true;
+    const t = setTimeout(() => onConfirm(pin), 140);
+    return () => clearTimeout(t);
+  }, [pin, onConfirm]);
 
   // A keypad you cannot type into is a keypad that fights the user.
   useEffect(() => {
