@@ -28,16 +28,23 @@ export async function openCardLoad(p: {
   cardId: string;
   amountUsd: Decimal;
   sessionId: string;
-}): Promise<{ payment: Payment; payTo: Address; payAmountUsd: Decimal }> {
+  /**
+   * Test mode on a local fork only. Vibed's sandbox has no real deposit
+   * address, so this address is paid instead. Ignored for any live payment.
+   */
+  sandboxPayee?: Address;
+}): Promise<{ payment: Payment; payTo: Address; payAmountUsd: Decimal; standIn: boolean }> {
   const payment = await p.vibed.createLoadPayment({
     cardId: p.cardId,
     amountUsd: p.amountUsd.toNumber(),
     clientRef: p.owner,
     idempotencyKey: `load-${p.sessionId}`,
   });
-  const check = checkLoadPayment(payment, { cardId: p.cardId, amountUsd: p.amountUsd });
+  const standIn = Boolean(p.sandboxPayee) && payment.livemode === false;
+  const checked = standIn ? { ...payment, pay_address: p.sandboxPayee! } : payment;
+  const check = checkLoadPayment(checked, { cardId: p.cardId, amountUsd: p.amountUsd });
   if (!check.ok) throw new LoadNotPayableError(describePaymentProblem(check.problem), payment);
-  return { payment, payTo: check.payTo, payAmountUsd: check.payAmountUsd };
+  return { payment, payTo: check.payTo, payAmountUsd: check.payAmountUsd, standIn };
 }
 
 export interface BuildCardLoadParams {
