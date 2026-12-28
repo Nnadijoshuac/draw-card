@@ -28,7 +28,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         },
         appearance: {
           theme: "light",
-          accentColor: "#1B4DFF",
+          accentColor: "#2B3BFF",
           walletChainType: "solana-only",
           showWalletLoginFirst: false,
         },
