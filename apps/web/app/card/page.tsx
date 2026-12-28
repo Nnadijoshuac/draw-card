@@ -288,7 +288,7 @@ function LoadCard({
           onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
           inputMode="decimal"
           placeholder={String(min)}
-          className="w-full bg-transparent px-2 py-3 text-[22px] tabular-nums outline-none"
+          className="w-full bg-transparent px-2 py-3 text-[22px] tabular-nums outline-none focus-visible:outline-none"
         />
       </div>
       {onCard > 0 && !valid && (
