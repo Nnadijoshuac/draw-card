@@ -12,20 +12,6 @@ export class LoadNotPayableError extends Error {
   }
 }
 
-export interface PlanCardLoadParams {
-  rpc: SolanaRpc;
-  vibed: VibedClient;
-  /** The user's wallet. It signs in the browser, never here. */
-  owner: Address;
-  cardId: string;
-  /** What lands on the card, in USD. Vibed adds its price on top. */
-  amountUsd: Decimal;
-  collateralMint: Address;
-  feePayer: Address;
-  sessionId: string;
-  lookupTableAddresses?: Address[];
-}
-
 export interface PlannedCardLoad {
   payment: Payment;
   quote: Quote;
@@ -33,36 +19,58 @@ export interface PlannedCardLoad {
 }
 
 /**
- * One card load is one Solana transaction: lock the stocks, borrow exactly
- * what Vibed asks for, and send it to Vibed's one-time address. If any part
- * fails, none of it happens, so nobody is left with debt and an empty card.
+ * Ask Vibed for a one-time payment that loads this card, and refuse it unless
+ * it is exactly what we asked for. Nothing is borrowed yet.
  */
-export async function planCardLoad(p: PlanCardLoadParams): Promise<PlannedCardLoad> {
+export async function openCardLoad(p: {
+  vibed: VibedClient;
+  owner: Address;
+  cardId: string;
+  amountUsd: Decimal;
+  sessionId: string;
+}): Promise<{ payment: Payment; payTo: Address; payAmountUsd: Decimal }> {
   const payment = await p.vibed.createLoadPayment({
     cardId: p.cardId,
     amountUsd: p.amountUsd.toNumber(),
     clientRef: p.owner,
     idempotencyKey: `load-${p.sessionId}`,
   });
-
   const check = checkLoadPayment(payment, { cardId: p.cardId, amountUsd: p.amountUsd });
   if (!check.ok) throw new LoadNotPayableError(describePaymentProblem(check.problem), payment);
+  return { payment, payTo: check.payTo, payAmountUsd: check.payAmountUsd };
+}
 
-  // The borrow covers Vibed's full price, card fee included, so the user can
-  // see the real cost of the load in the quote.
+export interface BuildCardLoadParams {
+  rpc: SolanaRpc;
+  owner: Address;
+  payTo: Address;
+  payAmountUsd: Decimal;
+  collateralMint: Address;
+  feePayer: Address;
+  sessionId: string;
+  lookupTableAddresses?: Address[];
+}
+
+/**
+ * One card load is one Solana transaction: lock the stocks, borrow exactly
+ * what Vibed asks for, and send it to Vibed's one-time address. If any part
+ * fails, none of it happens, so nobody is left with debt and an empty card.
+ */
+export async function buildCardLoad(p: BuildCardLoadParams): Promise<{ quote: Quote; transaction: BuiltTransaction }> {
+  // The borrow covers Vibed's full price, fee included, so the quote shows
+  // the real cost of the load.
   const { quote, collateralBaseUnits, borrowBaseUnits } = await buildQuote({
     rpc: p.rpc,
     sessionId: p.sessionId,
     owner: p.owner,
     collateralMint: p.collateralMint,
     debtMint: USDC_MINT,
-    amountUsd: check.payAmountUsd,
+    amountUsd: p.payAmountUsd,
   });
-
   const transaction = await buildDrawTransaction({
     rpc: p.rpc,
     user: p.owner,
-    destination: check.payTo,
+    destination: p.payTo,
     collateralMint: p.collateralMint,
     collateralAmount: collateralBaseUnits,
     debtMint: USDC_MINT,
@@ -70,6 +78,13 @@ export async function planCardLoad(p: PlanCardLoadParams): Promise<PlannedCardLo
     feePayer: p.feePayer,
     lookupTableAddresses: p.lookupTableAddresses,
   });
+  return { quote, transaction };
+}
 
-  return { payment, quote, transaction };
+export async function planCardLoad(
+  p: Omit<BuildCardLoadParams, "payTo" | "payAmountUsd"> & { vibed: VibedClient; cardId: string; amountUsd: Decimal },
+): Promise<PlannedCardLoad> {
+  const opened = await openCardLoad(p);
+  const built = await buildCardLoad({ ...p, payTo: opened.payTo, payAmountUsd: opened.payAmountUsd });
+  return { payment: opened.payment, ...built };
 }
