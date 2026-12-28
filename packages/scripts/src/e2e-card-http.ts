@@ -1,0 +1,106 @@
+import {
+  generateKeyPairSigner,
+  getBase64Encoder,
+  getBase64EncodedWireTransaction,
+  getTransactionDecoder,
+  getUtf8Encoder,
+  getBase58Decoder,
+  partiallySignTransaction,
+  signBytes,
+} from "@solana/kit";
+import { getTokenProgram, createChainClient } from "@draw/core";
+import { env } from "./env";
+import { setTokenBalance } from "./surfnet";
+
+/**
+ * The whole card flow through the real HTTP routes, the way the browser will
+ * call them: sign in, issue a card, load it, sign, submit, poll. Needs the
+ * web app running (pnpm --filter @draw-card/web dev) on the fork with a Vibed
+ * test key and FORK_STAND_IN_PAYEE set.
+ *
+ *   pnpm --filter @draw-card/scripts e2e:http [amount-usd] [base-url]
+ */
+
+const SHARES = 50_000_000_000n;
+
+async function main(): Promise<void> {
+  const amountMinor = Math.round(Number(process.argv[2] ?? "15") * 100);
+  const base = process.argv[3] ?? "http://localhost:3000";
+
+  const user = await generateKeyPairSigner();
+  const { rpc } = createChainClient({ rpcUrl: env.rpcUrl });
+  const program = await getTokenProgram(rpc, env.collateralMint);
+  await setTokenBalance(env.rpcUrl, { owner: user.address, mint: env.collateralMint, amount: SHARES, tokenProgram: program });
+  console.log(`holder   ${user.address}`);
+
+  // Sign in once, the way a wallet's signMessage does it.
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const message = `Sign in to Draw Card\nWallet: ${user.address}\nIssued: ${issuedAt}`;
+  const signature = getBase58Decoder().decode(await signBytes(user.keyPair.privateKey, new Uint8Array(getUtf8Encoder().encode(message))));
+  const auth = Buffer.from(JSON.stringify({ owner: user.address, issuedAt, signature })).toString("base64");
+  const headers = { "content-type": "application/json", "x-draw-card-auth": auth };
+
+  async function call(method: string, path: string, body?: unknown) {
+    const res = await fetch(`${base}${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    const json = (await res.json()) as Record<string, unknown>;
+    if (!res.ok) throw new Error(`${method} ${path} ${res.status}: ${JSON.stringify(json)}`);
+    return json;
+  }
+
+  // Unsigned requests are refused.
+  const anon = await fetch(`${base}/api/card`);
+  console.log(`no auth  GET /api/card -> ${anon.status}`);
+  if (anon.status !== 401) throw new Error("card list answered without a signature");
+
+  const issued = (await call("POST", "/api/card", { phone: "+14155550123" })) as { card: { id: string } };
+  const cardId = issued.card.id;
+  console.log(`issued   ${cardId}`);
+  const again = (await call("POST", "/api/card", { phone: "+14155550123" })) as { existing: boolean };
+  console.log(`again    existing=${again.existing} (no second $20.10 card)`);
+
+  // In the sandbox, a new card switches on when we say so.
+  const sandbox = await fetch(`${process.env.VIBED_API_BASE}/sandbox/cards/${cardId}/activate`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.VIBED_API_KEY}`, "idempotency-key": `act-${cardId}` },
+  });
+  console.log(`activate ${sandbox.status}`);
+
+  const load = (await call("POST", `/api/card/${cardId}/load`, { sessionId: `http-${Date.now()}`, amountMinor })) as {
+    transaction: string; buildToken: string; sizeBytes: number;
+    load: { paymentId: string; onCardUsd: string; vibedFeeUsd: string; borrowUsd: string; standIn: boolean };
+  };
+  console.log(`load     $${load.load.onCardUsd} on card + $${load.load.vibedFeeUsd} Vibed fee = borrow $${load.load.borrowUsd}, ${load.sizeBytes} bytes, standIn=${load.load.standIn}`);
+
+  const decoded = getTransactionDecoder().decode(new Uint8Array(getBase64Encoder().encode(load.transaction)));
+  const signed = getBase64EncodedWireTransaction(await partiallySignTransaction([user.keyPair], decoded));
+  const submitted = (await call("POST", "/api/tx/submit", { transaction: signed, buildToken: load.buildToken })) as {
+    signature: string; status: string; card: { cardId: string; paymentId: string } | null;
+  };
+  console.log(`submit   ${submitted.status} ${submitted.signature}`);
+
+  const status = (await call("GET", `/api/card/payment/${load.load.paymentId}`)) as { status: string };
+  console.log(`payment  ${status.status}`);
+  const cards = (await call("GET", "/api/card")) as { cards: { id: string; balanceUsd: number | null }[] };
+  console.log(`balance  $${cards.cards[0]?.balanceUsd}`);
+
+  // Someone else can't see the card.
+  const other = await generateKeyPairSigner();
+  const otherAt = Math.floor(Date.now() / 1000);
+  const otherMsg = `Sign in to Draw Card\nWallet: ${other.address}\nIssued: ${otherAt}`;
+  const otherSig = getBase58Decoder().decode(await signBytes(other.keyPair.privateKey, new Uint8Array(getUtf8Encoder().encode(otherMsg))));
+  const stranger = await fetch(`${base}/api/card/${cardId}/load`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-draw-card-auth": Buffer.from(JSON.stringify({ owner: other.address, issuedAt: otherAt, signature: otherSig })).toString("base64") },
+    body: JSON.stringify({ sessionId: `stranger-${Date.now()}`, amountMinor: 1000 }),
+  });
+  console.log(`stranger POST load on that card -> ${stranger.status}`);
+  if (stranger.status !== 404 && stranger.status !== 403) throw new Error("a stranger could load someone else's card");
+
+  if (submitted.status !== "confirmed" || status.status !== "completed") throw new Error("load did not complete");
+  console.log("\nPASS");
+}
+
+main().catch((e: unknown) => {
+  console.error(e instanceof Error ? e.message : String(e));
+  process.exit(1);
+});

@@ -13,7 +13,9 @@
     "probe": "tsx src/probe.ts",
     "inspect": "tsx src/inspect.ts",
     "lut": "tsx src/create-lut.ts",
-    "e2e:draw": "tsx src/e2e-draw.ts"
+    "e2e:draw": "tsx src/e2e-draw.ts",
+    "e2e:card": "tsx src/e2e-card-load.ts",
+    "e2e:http": "tsx src/e2e-card-http.ts"
   },
   "dependencies": {
     "@draw-card/vibed": "workspace:*",
