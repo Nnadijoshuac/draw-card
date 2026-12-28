@@ -83,6 +83,25 @@ async function main(): Promise<void> {
   const cards = (await call("GET", "/api/card")) as { cards: { id: string; balanceUsd: number | null }[] };
   console.log(`balance  $${cards.cards[0]?.balanceUsd}`);
 
+  // A sandbox purchase, then the card's own views.
+  await fetch(`${process.env.VIBED_API_BASE}/sandbox/cards/${cardId}/transactions`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${process.env.VIBED_API_KEY}`, "content-type": "application/json", "idempotency-key": `buy-${cardId}` },
+    body: JSON.stringify({ amount_usd: 4.5, merchant: "COFFEE SHOP" }),
+  });
+  const txs = (await call("GET", `/api/card/${cardId}/transactions`)) as { transactions: { amount_usd: number; description: string }[] };
+  console.log(`spent    ${txs.transactions.length} transaction(s): ${txs.transactions.map((t) => `${t.description} $${t.amount_usd}`).join(", ")}`);
+  // Sandbox numbers are dummies, but print only whether they came back.
+  const details = (await call("POST", `/api/card/${cardId}/reveal`)) as { number: string | null; detailsUrl: string | null };
+  console.log(`reveal   ${details.number ? `number ending ${details.number.slice(-4)}` : details.detailsUrl ? "secure page link" : "nothing"}`);
+  const codes = (await call("GET", `/api/card/${cardId}/codes`)) as { codes: unknown[] };
+  console.log(`codes    ${codes.codes.length}`);
+  const frozen = (await call("POST", `/api/card/${cardId}/freeze`, { frozen: true })) as { status: string };
+  const refused = await fetch(`${base}/api/card/${cardId}/load`, { method: "POST", headers, body: JSON.stringify({ sessionId: `frozen-${Date.now()}`, amountMinor: 1000 }) });
+  const thawed = (await call("POST", `/api/card/${cardId}/freeze`, { frozen: false })) as { status: string };
+  console.log(`freeze   ${frozen.status}, load while frozen -> ${refused.status}, unfreeze ${thawed.status}`);
+  if (refused.status !== 409) throw new Error("a frozen card accepted a load");
+
   // Someone else can't see the card.
   const other = await generateKeyPairSigner();
   const otherAt = Math.floor(Date.now() / 1000);
