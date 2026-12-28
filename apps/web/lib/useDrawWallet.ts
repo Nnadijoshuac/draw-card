@@ -1,6 +1,7 @@
 "use client";
 
 import { usePrivy, useSolanaWallets } from "@privy-io/react-auth";
+import { useSignMessage } from "@privy-io/react-auth/solana";
 import { VersionedTransaction } from "@solana/web3.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -16,6 +17,30 @@ export interface DrawWallet {
   logout: () => Promise<void>;
   /** Sign a base64 wire transaction. The backend co-signs and submits. */
   signTransaction: (wireTransaction: string) => Promise<string>;
+  /**
+   * The header card routes ask for. Signed once with the wallet and kept for
+   * the tab's session (55 minutes, under the server's one hour), so the user
+   * signs in once, not on every request.
+   */
+  cardAuth: () => Promise<string>;
+}
+
+const AUTH_TTL_SECONDS = 55 * 60;
+const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function toBase58(bytes: Uint8Array): string {
+  let n = 0n;
+  for (const b of bytes) n = n * 256n + BigInt(b);
+  let out = "";
+  while (n > 0n) {
+    out = BASE58[Number(n % 58n)] + out;
+    n /= 58n;
+  }
+  for (const b of bytes) {
+    if (b !== 0) break;
+    out = "1" + out;
+  }
+  return out;
 }
 
 export function useDrawWallet(): DrawWallet {
@@ -25,6 +50,7 @@ export function useDrawWallet(): DrawWallet {
   const attempted = useRef(false);
 
   const wallet = wallets[0];
+  const { signMessage } = useSignMessage();
 
   // A user who signed up before Solana was configured has an account but no
   // Solana wallet, and createOnLogin will not backfill one. Provision it here
@@ -66,7 +92,27 @@ export function useDrawWallet(): DrawWallet {
 
         return btoa(String.fromCharCode(...signed.serialize()));
       },
+
+      async cardAuth() {
+        if (!wallet) throw new Error("No wallet available to sign");
+        const key = `draw-card-auth:${wallet.address}`;
+        const now = Math.floor(Date.now() / 1000);
+        const cached = sessionStorage.getItem(key);
+        if (cached) {
+          const { issuedAt } = JSON.parse(atob(cached)) as { issuedAt: number };
+          if (now - issuedAt < AUTH_TTL_SECONDS) return cached;
+        }
+        // Must match signInMessage in lib/walletAuth.ts exactly.
+        const message = `Sign in to Draw Card\nWallet: ${wallet.address}\nIssued: ${now}`;
+        const signature = await signMessage({
+          message: new TextEncoder().encode(message),
+          options: { address: wallet.address, uiOptions: { title: "Sign in to Draw Card" } },
+        });
+        const header = btoa(JSON.stringify({ owner: wallet.address, issuedAt: now, signature: toBase58(signature) }));
+        sessionStorage.setItem(key, header);
+        return header;
+      },
     }),
-    [ready, walletsReady, authenticated, wallet, walletError, login, logout],
+    [ready, walletsReady, authenticated, wallet, walletError, login, logout, signMessage],
   );
 }
