@@ -5,6 +5,7 @@ import {
   TransactionTooLargeError,
   UserSetupRequiredError,
 } from "@draw/core";
+import { VibedError } from "@draw-card/vibed";
 
 /**
  * One place that turns an internal failure into something a person can read.
@@ -33,6 +34,25 @@ export function jsonError(
 
 export function handleApiError(error: unknown): NextResponse<ApiError> {
   console.error("[draw:api]", error);
+
+  // Vibed promises nothing is charged on any of these.
+  if (error instanceof VibedError) {
+    switch (error.code) {
+      case "PHONE_REQUIRED":
+      case "BAD_PHONE":
+        return jsonError(400, "bad_phone", "That doesn't look like a mobile number. Include the country code, like +14155550123.");
+      case "CARDHOLDER_REJECTED":
+        return jsonError(400, "cardholder_rejected", "The card issuer won't take that number. Try another mobile number.");
+      case "CARD_NOT_ACTIVE":
+        return jsonError(409, "switching_on", "Your card is still switching on. Give it a few minutes.");
+      case "INSUFFICIENT_BALANCE":
+        return jsonError(503, "issuer_balance", "We can't issue cards for a moment. Nothing was charged. Try again soon.");
+    }
+    if (error.retryable) {
+      return jsonError(503, "vibed_busy", "The card system is busy for a moment. Nothing was charged. Try again in a minute.");
+    }
+    return jsonError(502, "vibed_error", "The card system didn't accept that. Nothing was charged.");
+  }
 
   if (error instanceof DrawNotAllowedError) {
     const available = `$${error.availableUsd.toFixed(2)}`;
