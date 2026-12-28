@@ -77,6 +77,10 @@ export async function buildCardLoad(p: BuildCardLoadParams): Promise<{ quote: Qu
     borrowAmount: borrowBaseUnits,
     feePayer: p.feePayer,
     lookupTableAddresses: p.lookupTableAddresses,
+    // A first-time holder's Kamino setup rides along in the same transaction,
+    // as in Draw. It fits once the lookup table is applied. Without this, the
+    // first load of every new user fails with UserSetupRequiredError.
+    skipSetupCheck: true,
   });
   return { quote, transaction };
 }
