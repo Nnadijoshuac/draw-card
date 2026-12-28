@@ -23,7 +23,7 @@ import { getBase64Encoder, getTransactionDecoder } from "@solana/kit";
 export const BUILD_TOKEN_TTL_SECONDS = 120;
 
 export interface BuildClaims {
-  kind: "draw" | "repay" | "send" | "withdraw";
+  kind: "draw" | "repay" | "send" | "withdraw" | "card_load";
   /** The wallet that must sign. */
   user: string;
   sessionId?: string;
@@ -31,6 +31,9 @@ export interface BuildClaims {
   merchantOrigin?: string | null;
   /** What the merchant charged, resolved at build time. */
   amountMinor?: number;
+  /** Draw Card: the Vibed card and the one-time payment this load pays. */
+  cardId?: string;
+  paymentId?: string;
   /** Lamports this transaction sends the user for account rent, if any (S-3). */
   sponsoredLamports?: string;
   /** Last block height the transaction's blockhash is valid for. */
