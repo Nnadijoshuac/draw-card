@@ -120,7 +120,7 @@ importers:
         version: 12.0.1(@solana/spl-token@0.4.15(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
       '@solana-program/address-lookup-table':
         specifier: ^0.8.0
-        version: 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
+        version: 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))
       '@solana-program/compute-budget':
         specifier: ^0.8.0
         version: 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
@@ -155,9 +155,27 @@ importers:
 
   packages/scripts:
     dependencies:
+      '@draw-card/card':
+        specifier: workspace:*
+        version: link:../card
       '@draw-card/vibed':
         specifier: workspace:*
         version: link:../vibed
+      '@draw/core':
+        specifier: workspace:*
+        version: link:../core
+      '@draw/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@solana-program/address-lookup-table':
+        specifier: ^0.8.0
+        version: 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))
+      '@solana/kit':
+        specifier: ^2.3.0
+        version: 2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
+      decimal.js:
+        specifier: ^10.4.3
+        version: 10.6.0
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -6537,7 +6555,7 @@ snapshots:
       '@kamino-finance/farms-sdk': 3.2.26(@solana/spl-token@0.4.15(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
       '@kamino-finance/kliquidity-sdk': 11.0.3(@solana/spl-token@0.4.15(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
       '@kamino-finance/scope-sdk': 10.2.6(@solana/web3.js@1.99.0(bufferutil@4.3.0)(encoding@0.1.14)(typescript@5.9.3))(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
-      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
+      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))
       '@solana-program/system': 0.8.1(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/token': 0.6.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/token-2022': 0.5.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))(@solana/sysvars@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3))
@@ -6574,7 +6592,7 @@ snapshots:
       '@orca-so/whirlpools': 2.2.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
       '@orca-so/whirlpools-core': 2.0.0
       '@raydium-io/raydium-sdk-v2': 0.1.126-alpha(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
-      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
+      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))
       '@solana-program/compute-budget': 0.9.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/system': 0.8.1(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/token': 0.6.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
@@ -6610,7 +6628,7 @@ snapshots:
       '@orca-so/whirlpools': 2.2.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
       '@orca-so/whirlpools-core': 2.0.0
       '@raydium-io/raydium-sdk-v2': 0.1.126-alpha(bufferutil@4.3.0)(encoding@0.1.14)(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)
-      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
+      '@solana-program/address-lookup-table': 0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))
       '@solana-program/compute-budget': 0.9.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/system': 0.8.1(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
       '@solana-program/token': 0.6.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))
@@ -7865,7 +7883,7 @@ snapshots:
     dependencies:
       '@solana/kit': 2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
 
-  '@solana-program/address-lookup-table@0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)))':
+  '@solana-program/address-lookup-table@0.8.0(@solana/kit@2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0)))':
     dependencies:
       '@solana/kit': 2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0))
 
