@@ -16,7 +16,10 @@ export function PinSheet({
   error,
   onConfirm,
   onCancel,
+  inline,
 }: {
+  /** Inside another dialog: render the pad in place, with no second overlay. */
+  inline?: boolean;
   open: boolean;
   title: string;
   subtitle?: string;
@@ -80,26 +83,8 @@ export function PinSheet({
 
   if (!open) return null;
 
-  return (
-    <div
-      className="veil fixed inset-0 z-50 flex items-end justify-center bg-[rgb(11_13_18_/_0.28)]"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !busy) onCancel();
-      }}
-    >
-      <div
-        ref={sheetRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="sheet-up w-full max-w-[420px] rounded-t-[22px] bg-[var(--color-paper)] px-6 pb-9 pt-5 shadow-[var(--shadow-sheet)] outline-none"
-      >
-        <div
-          aria-hidden
-          className="mx-auto mb-5 h-1 w-9 rounded-full bg-[var(--color-line)]"
-        />
-
+  const body = (
+    <>
         <div className="text-center">
           <h2 className="text-[17px] font-semibold tracking-[-0.01em]">{title}</h2>
           {subtitle && (
@@ -147,6 +132,28 @@ export function PinSheet({
             </Key>
           </div>
         )}
+    </>
+  );
+
+  if (inline) return <div className="pop-in pt-2">{body}</div>;
+
+  return (
+    <div
+      className="veil fixed inset-0 z-50 flex items-end justify-center bg-[rgb(11_13_18_/_0.28)]"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        ref={sheetRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="sheet-up w-full max-w-[420px] rounded-t-[22px] bg-[var(--color-paper)] px-6 pb-9 pt-5 shadow-[var(--shadow-sheet)] outline-none"
+      >
+        <div aria-hidden className="mx-auto mb-5 h-1 w-9 rounded-full bg-[var(--color-line)]" />
+        {body}
       </div>
     </div>
   );
