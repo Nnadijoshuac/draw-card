@@ -22,7 +22,7 @@ const nextConfig: NextConfig = {
 
   // Workspace packages ship TypeScript source rather than a build step, so
   // Next compiles them alongside the app.
-  transpilePackages: ["@draw/core", "@draw/shared"],
+  transpilePackages: ["@draw/core", "@draw/shared", "@draw-card/vibed", "@draw-card/card"],
 
   // Kamino's dependency tree reaches a WASM binary that only resolves from a
   // real node_modules path. Bundling it rewrites the path and the load fails,
