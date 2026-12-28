@@ -69,13 +69,13 @@ export function cardApi(auth: () => Promise<string>) {
 }
 
 /** Submit goes through Draw's route, which needs no card sign-in: the build token is the proof. */
-export async function submitSigned(transaction: string, buildToken: string) {
+export async function submitSigned(transaction: string, buildToken: string, failure = "That load didn't go through. Nothing was charged.") {
   const res = await fetch("/api/tx/submit", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ transaction, buildToken }),
   });
   const json = (await res.json().catch(() => ({}))) as { error?: string; code?: string; signature?: string; status?: string };
-  if (!res.ok) throw new CardApiError(json.error ?? "That load didn't go through. Nothing was charged.", json.code ?? "unknown", res.status);
+  if (!res.ok) throw new CardApiError(json.error ?? failure, json.code ?? "unknown", res.status);
   return json as { signature: string; status: "confirmed" | "timeout" };
 }

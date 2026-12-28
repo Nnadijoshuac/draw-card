@@ -121,6 +121,26 @@ async function main(): Promise<void> {
   if (stranger.status !== 404 && stranger.status !== 403) throw new Error("a stranger could load someone else's card");
 
   if (submitted.status !== "confirmed" || status.status !== "completed") throw new Error("load did not complete");
+
+  // The way out: pay it all back from USDC in the wallet, then take every share back.
+  async function sendSigned(plan: { transaction: string; buildToken: string }) {
+    const tx = getTransactionDecoder().decode(getBase64Encoder().encode(plan.transaction));
+    const wire = getBase64EncodedWireTransaction(await partiallySignTransaction([user.keyPair], tx));
+    return (await call("POST", "/api/tx/submit", { transaction: wire, buildToken: plan.buildToken })) as { status: string; signature: string };
+  }
+  const usdcProgram = await getTokenProgram(rpc, env.debtMint);
+  await setTokenBalance(env.rpcUrl, { owner: user.address, mint: env.debtMint, amount: 100_000_000n, tokenProgram: usdcProgram });
+  const repay = (await call("POST", "/api/repay", { owner: user.address })) as { transaction: string; buildToken: string; repaidUsd: string };
+  const repaid = await sendSigned(repay);
+  console.log(`repay    $${repay.repaidUsd} -> ${repaid.status} ${repaid.signature}`);
+  const withdraw = (await call("POST", "/api/withdraw", { owner: user.address })) as { transaction: string; buildToken: string };
+  const withdrew = await sendSigned(withdraw);
+  console.log(`withdraw every share -> ${withdrew.status} ${withdrew.signature}`);
+  const after = (await call("GET", `/api/positions?owner=${user.address}`)) as { debtUsd: string; depositedUsd: string };
+  console.log(`after    owes $${after.debtUsd}, held as security $${after.depositedUsd}`);
+  if (repaid.status !== "confirmed" || withdrew.status !== "confirmed") throw new Error("repay or withdraw did not confirm");
+  if (Number(after.debtUsd) > 0.001 || Number(after.depositedUsd) > 0.001) throw new Error("shares or debt left behind");
+
   console.log("\nPASS");
 }
 

@@ -9,6 +9,8 @@ import { Glyph } from "@/components/card/Glyph";
 import { Keypad } from "@/components/card/Keypad";
 import { Sheet } from "@/components/card/Sheet";
 import { Account } from "@/components/card/Account";
+import { AddFunds } from "@/components/card/AddFunds";
+import { RepayPanel, WithdrawPanel } from "@/components/card/MoneyPanels";
 import { Customize, DEFAULT_STYLE, loadStyle, saveStyle, type CardStyle } from "@/components/card/Customize";
 import { cardApi, submitSigned, CardApiError, type CardSummary, type CardTransaction } from "@/lib/cardClient";
 
@@ -109,7 +111,7 @@ function SignedIn() {
   const [style, setStyle] = useState<CardStyle>(DEFAULT_STYLE);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
-  const [panel, setPanel] = useState<"load" | "style" | null>(null);
+  const [panel, setPanel] = useState<"load" | "style" | "add" | "repay" | "withdraw" | null>(null);
   const [tab, setTab] = useState<Tab>("home");
   const [activity, setActivity] = useState<Txs>({ txs: null, codes: [] });
 
@@ -157,7 +159,7 @@ function SignedIn() {
     void api.codes(card.id).then((r) => setActivity((a) => ({ ...a, codes: r.codes }))).catch(() => {});
   }, [api, card?.id, card?.balanceUsd, card?.switchingOn]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const account = <Account address={wallet.address!} onSignOut={() => void wallet.logout()} />;
+  const account = <Account address={wallet.address!} onAdd={() => setPanel("add")} onSignOut={() => void wallet.logout()} />;
 
   if (card === undefined) {
     return <Frame right={account}>{error ? <Notice>{error}</Notice> : <Quiet>Loading your card</Quiet>}</Frame>;
@@ -175,13 +177,25 @@ function SignedIn() {
     <Shell tab={tab} onTab={setTab} status={status} account={account}>
       {error && <Notice>{error}</Notice>}
       {tab === "home" ? (
-        <HomeView card={card} style={style} portfolio={portfolio} activity={activity} onLoad={() => setPanel("load")} onOpenCard={() => setTab("card")} />
+        <HomeView card={card} style={style} portfolio={portfolio} activity={activity} onPanel={setPanel} onOpenCard={() => setTab("card")} />
       ) : (
         <CardView api={api} card={card} style={style} activity={activity} onLoad={() => setPanel("load")} onCustomize={() => setPanel("style")} onChange={refresh} />
       )}
 
       <Sheet open={panel === "load"} onClose={() => setPanel(null)} title="Load your card">
         <LoadPanel api={api} card={card} portfolio={portfolio} onStatus={setStatus} onLoaded={() => { void refresh(); void refreshPortfolio(); }} />
+      </Sheet>
+
+      <Sheet open={panel === "add"} onClose={() => setPanel(null)} title="Add shares or USDC">
+        <AddFunds address={wallet.address!} shareSymbol={portfolio?.positions[0]?.symbol ?? "xStocks"} />
+      </Sheet>
+
+      <Sheet open={panel === "repay"} onClose={() => setPanel(null)} title="Pay back">
+        {portfolio && <RepayPanel portfolio={portfolio} onDone={() => void refreshPortfolio()} onAddFunds={() => setPanel("add")} />}
+      </Sheet>
+
+      <Sheet open={panel === "withdraw"} onClose={() => setPanel(null)} title="Take shares back">
+        {portfolio && <WithdrawPanel portfolio={portfolio} onDone={() => void refreshPortfolio()} />}
       </Sheet>
 
       <Sheet open={panel === "style"} onClose={() => setPanel(null)} title="Make it yours">
@@ -281,8 +295,8 @@ function TileLabel({ children, right }: { children: React.ReactNode; right?: Rea
 
 /* ------------------------------------------------------------------- home */
 
-function HomeView({ card, style, portfolio, activity, onLoad, onOpenCard }: {
-  card: CardSummary; style: CardStyle; portfolio: Portfolio | null; activity: Txs; onLoad: () => void; onOpenCard: () => void;
+function HomeView({ card, style, portfolio, activity, onPanel, onOpenCard }: {
+  card: CardSummary; style: CardStyle; portfolio: Portfolio | null; activity: Txs; onPanel: (p: "load" | "add" | "repay" | "withdraw") => void; onOpenCard: () => void;
 }) {
   const owed = portfolio ? Number(portfolio.debtUsd) : 0;
   const room = portfolio ? cardRoom(portfolio.availableToSpendUsd) : null;
@@ -295,12 +309,15 @@ function HomeView({ card, style, portfolio, activity, onLoad, onOpenCard }: {
           <p className="text-[14px] text-[var(--color-muted)]">{card.frozen ? "Card frozen" : card.switchingOn ? "Card switching on" : "Card balance"}</p>
           <p className="mt-1 text-[clamp(3rem,8vw,4.25rem)] font-semibold leading-none tracking-[-0.045em] tabular-nums">{formatUsd(String(card.balanceUsd ?? 0))}</p>
           {card.switchingOn && <p className="mt-3 text-[14px] text-[var(--color-muted)]">It switches on a few minutes after its first load. This page checks for you.</p>}
-          <div className="mt-6 flex gap-3">
-            <button onClick={onLoad} disabled={card.frozen} className="flex-1 rounded-full bg-[var(--color-accent)] py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)] disabled:opacity-35 sm:flex-none sm:px-9">
+          <div className="mt-6 flex gap-2.5 sm:gap-3">
+            <button onClick={() => onPanel("load")} disabled={card.frozen} className="flex-[1.3] rounded-full bg-[var(--color-accent)] py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)] disabled:opacity-35 sm:flex-none sm:px-9">
               Load card
             </button>
-            <button onClick={onOpenCard} className="flex-1 rounded-full bg-white py-3.5 text-[15px] font-medium transition-colors hover:bg-[#ebebe8] sm:flex-none sm:px-9">
-              Card details
+            <button onClick={() => onPanel("repay")} disabled={owed <= 0} className="flex-1 rounded-full bg-white py-3.5 text-[15px] font-medium transition-colors hover:bg-[#ebebe8] disabled:opacity-40 sm:flex-none sm:px-8">
+              Pay back
+            </button>
+            <button onClick={() => onPanel("add")} className="flex-1 rounded-full bg-white py-3.5 text-[15px] font-medium transition-colors hover:bg-[#ebebe8] sm:flex-none sm:px-8">
+              Add
             </button>
           </div>
         </div>
@@ -327,11 +344,18 @@ function HomeView({ card, style, portfolio, activity, onLoad, onOpenCard }: {
               <TileLabel>Your shares</TileLabel>
               <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{formatUsd(portfolio.positions.reduce((t, p) => t + Number(p.valueUsd), 0).toFixed(2))}</p>
               {position && <p className="mt-1 text-[13px] text-[var(--color-muted)] tabular-nums">{Number(position.amount).toLocaleString(undefined, { maximumFractionDigits: 2 })} {position.symbol.replace(/x$/, "")}</p>}
+              {Number(portfolio.depositedUsd) > 0 && (
+                <button onClick={() => onPanel("withdraw")} className="mt-3 text-[14px] font-medium text-[var(--color-accent)]">Take back</button>
+              )}
             </Tile>
             <Tile>
               <TileLabel>Borrowed</TileLabel>
               <p className="mt-3 text-[22px] font-semibold tracking-[-0.02em] tabular-nums">{formatUsd(String(owed))}</p>
-              <p className="mt-1 text-[13px] text-[var(--color-muted)]">Pay back any time</p>
+              {owed > 0 ? (
+                <button onClick={() => onPanel("repay")} className="mt-1 text-[14px] font-medium text-[var(--color-accent)]">Pay back any time</button>
+              ) : (
+                <p className="mt-1 text-[13px] text-[var(--color-muted)]">Nothing owed</p>
+              )}
             </Tile>
             <Tile className="col-span-2 sm:col-span-1">
               <TileLabel>You can still load</TileLabel>
