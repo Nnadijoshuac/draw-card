@@ -7,7 +7,7 @@ import { chain } from "@/lib/chain";
 import { publicEnv, serverEnv } from "@/lib/env";
 import { getFeePayer } from "@/lib/feePayer";
 import { issueFor } from "@/lib/buildToken";
-import { vibed } from "@/lib/vibed";
+import { sandboxPayee, vibed } from "@/lib/vibed";
 import { ownedCard, requireOwner } from "@/lib/cards";
 import { handleApiError, jsonError } from "@/lib/api";
 
@@ -57,7 +57,9 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
       return jsonError(400, "first_load_min", `A new card's first load is at least $${firstLoadMin}.`);
     }
 
-    const opened = await openCardLoad({ vibed: vibed(), owner, cardId: card.id, amountUsd, sessionId });
+    const opened = await openCardLoad({
+      vibed: vibed(), owner, cardId: card.id, amountUsd, sessionId, sandboxPayee: sandboxPayee(),
+    });
 
     const feePayer = await getFeePayer();
     const { quote, transaction } = await buildCardLoad({
@@ -99,6 +101,8 @@ export async function POST(request: NextRequest, ctx: { params: Promise<{ id: st
         vibedFeeUsd: opened.payAmountUsd.sub(amountUsd).toFixed(2),
         borrowUsd: opened.payAmountUsd.toFixed(2),
         expiresAt: opened.payment.expires_at ?? null,
+        // True only in test mode on the fork: the USDC went to a stand-in, not Vibed.
+        standIn: opened.standIn,
       },
     });
   } catch (error) {
