@@ -12,6 +12,34 @@ importers:
         specifier: ^5.6.3
         version: 5.9.3
 
+  packages/card:
+    dependencies:
+      '@draw-card/vibed':
+        specifier: workspace:*
+        version: link:../vibed
+      '@draw/core':
+        specifier: workspace:*
+        version: link:../core
+      '@draw/shared':
+        specifier: workspace:*
+        version: link:../shared
+      '@solana/kit':
+        specifier: ^2.3.0
+        version: 2.3.0(fastestsmallesttextencoderdecoder@1.0.22)(typescript@5.9.3)(ws@8.23.4(bufferutil@4.3.0)(utf-8-validate@6.2.0))
+      decimal.js:
+        specifier: ^10.4.3
+        version: 10.6.0
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.20.8
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.5
+        version: 2.1.9(@types/node@22.20.8)
+
   packages/core:
     dependencies:
       '@draw/shared':
