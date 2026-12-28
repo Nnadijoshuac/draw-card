@@ -45,7 +45,10 @@ export interface Payment {
 export interface Transaction {
   id: string;
   description: string;
+  /** Negative for spending, positive for loads and refunds. */
   amount_usd: number;
+  type?: "purchase" | "topup" | "refund" | string;
+  currency?: string;
   status: string;
   decline_reason: string | null;
   date: string;
