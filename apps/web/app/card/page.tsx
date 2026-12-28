@@ -3,54 +3,138 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatUsd, type Portfolio, type Quote } from "@draw/shared";
 import { useDrawWallet } from "@/lib/useDrawWallet";
+import { useMedia } from "@/lib/useMedia";
 import { PinSheet } from "@/components/PinSheet";
+import { CardArt, Glyph } from "@/components/card/CardArt";
+import { Keypad } from "@/components/card/Keypad";
 import { cardApi, submitSigned, CardApiError, type CardSummary, type CardTransaction } from "@/lib/cardClient";
 
-// One screen: sign in, get a card, load it from your shares, spend.
-// The load is the product. Everything it costs is on screen before the PIN.
+// Draw Card. The card is the hero object; your real numbers float around it.
+// Desktop gets a stage and a load column side by side. A phone gets the card
+// first and a load sheet with a keypad, the way a money app should feel.
 
 const VIBED_FEE = 0.03;
 const MIN_LOAD = 9;
 const MAX_LOAD = 799;
 
+type Api = ReturnType<typeof cardApi>;
 type LoadPhase = "idle" | "pin" | "loading" | "waiting" | "done" | "failed";
 
 export default function CardPage() {
   const wallet = useDrawWallet();
-
-  if (!wallet.ready) return <Shell><p className="text-[var(--color-muted)]">Loading</p></Shell>;
+  if (!wallet.ready) return <Frame><Quiet>Loading</Quiet></Frame>;
   if (!wallet.authenticated) return <SignedOut onSignIn={wallet.login} />;
-  if (!wallet.address) {
-    return <Shell><p className="text-[var(--color-muted)]">{wallet.walletError ?? "Setting up your account"}</p></Shell>;
-  }
+  if (!wallet.address) return <Frame><Quiet>{wallet.walletError ?? "Setting up your account"}</Quiet></Frame>;
   return <SignedIn />;
 }
 
-function SignedOut({ onSignIn }: { onSignIn: () => void }) {
+/* ------------------------------------------------------------------ shell */
+
+function Frame({ children, status, onSignOut }: { children: React.ReactNode; status?: string | null; onSignOut?: () => void }) {
   return (
-    <Shell>
-      <h1 className="text-[clamp(2.25rem,5vw,3.5rem)] font-semibold leading-[1.05] tracking-tight">
-        Spend your shares.
-        <span className="block font-normal italic text-[var(--color-muted)]">Keep every one of them.</span>
-      </h1>
-      <p className="mt-6 max-w-md text-[16px] text-[var(--color-muted)]">
-        Draw Card is a Visa card you load by borrowing against the stocks you hold. Your shares stay yours.
-        Pay back when you like.
-      </p>
-      <button onClick={onSignIn} className="mt-8 rounded-full bg-[var(--color-accent)] px-6 py-3 text-[15px] font-medium text-white hover:bg-[var(--color-accent-ink)]">
-        Sign in with email
-      </button>
-      <p className="mt-4 text-[13px] text-[var(--color-muted)]">No wallet, no seed phrase. An email or phone number is enough.</p>
-    </Shell>
+    <div className="min-h-screen bg-[var(--color-paper)]">
+      <header className="sticky top-0 z-30 bg-[var(--color-paper)]/80 backdrop-blur">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 lg:px-8">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/draw-black.svg" alt="Draw" className="h-5 w-auto" />
+          {status && (
+            <span className="shimmer rounded-full px-4 py-1.5 text-[13px] font-medium text-[var(--color-accent-ink)]">{status}</span>
+          )}
+          {onSignOut ? (
+            <button onClick={onSignOut} className="rounded-full px-3 py-1.5 text-[13px] text-[var(--color-muted)] hover:bg-[var(--color-surface)] hover:text-[var(--color-ink)]">
+              Sign out
+            </button>
+          ) : <span />}
+        </div>
+      </header>
+      <main className="mx-auto max-w-6xl px-5 pb-24 lg:px-8">{children}</main>
+    </div>
   );
 }
+
+function Quiet({ children }: { children: React.ReactNode }) {
+  return <p className="pt-16 text-[15px] text-[var(--color-muted)]">{children}</p>;
+}
+
+/** The coloured field the card floats on, with chips that carry real numbers. */
+function Stage({ children, chips = [] }: { children: React.ReactNode; chips?: { label: string; value: string; at: string; tilt: string }[] }) {
+  return (
+    <div className="stage grain relative overflow-hidden rounded-[32px] px-6 py-14 sm:px-12 sm:py-20">
+      <div className="relative z-10 mx-auto w-full max-w-[440px]">{children}</div>
+      {chips.map((c, i) => (
+        <div
+          key={c.label}
+          className={`chip drift absolute z-20 hidden rounded-2xl px-4 py-2.5 sm:block ${c.at}`}
+          style={{ ["--tilt" as string]: c.tilt, animationDelay: `${i * -2}s` }}
+        >
+          <p className="text-[11px] text-[var(--color-muted)]">{c.label}</p>
+          <p className="text-[17px] font-semibold tabular-nums text-[var(--color-ink)]">{c.value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- signed out */
+
+function SignedOut({ onSignIn }: { onSignIn: () => void }) {
+  return (
+    <Frame>
+      <section className="grid items-center gap-10 pt-8 lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:pt-16">
+        <div>
+          <h1 className="text-[clamp(2.4rem,5.4vw,4rem)] font-semibold leading-[1.02] tracking-[-0.035em]">
+            Spend your <Glyph /> shares.
+            <span className="block font-normal italic text-[var(--color-muted)]">Keep every one of them.</span>
+          </h1>
+          <p className="mt-6 max-w-md text-[16px] leading-relaxed text-[var(--color-muted)]">
+            A Visa card you load by borrowing against the stocks you hold. Nothing is sold. Pay it back when you like.
+          </p>
+          <div className="mt-9 flex flex-wrap items-center gap-4">
+            <button onClick={onSignIn} className="rounded-full bg-[var(--color-accent)] px-7 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)]">
+              Sign in with email
+            </button>
+            <span className="text-[13px] text-[var(--color-muted)]">No wallet or seed phrase needed.</span>
+          </div>
+        </div>
+        <Stage
+          chips={[
+            { label: "Card costs", value: "$20.10 once", at: "left-6 top-8", tilt: "-4deg" },
+            { label: "Loads from", value: "$9", at: "right-8 top-14", tilt: "3deg" },
+            { label: "Works with", value: "Apple Pay · Google Pay", at: "bottom-8 left-1/2 -translate-x-1/2", tilt: "-2deg" },
+          ]}
+        >
+          <CardArt last4={null} label="On your card" amount="$0.00" />
+        </Stage>
+      </section>
+
+      <section className="mt-24 grid gap-6 sm:grid-cols-3">
+        {[
+          ["Load", "Pick an amount. Draw borrows it against your shares and loads the card, in one step."],
+          ["Spend", "Tap to pay with Apple Pay or Google Pay, or use the number online."],
+          ["Keep", "Your shares stay yours the whole time. They're sold only if the price falls a long way."],
+        ].map(([t, d], i) => (
+          <div key={t} className="rounded-[24px] bg-[var(--color-surface)] p-7">
+            <p className="text-[13px] text-[var(--color-accent)]">0{i + 1}</p>
+            <h3 className="mt-6 text-[19px] font-medium">{t}</h3>
+            <p className="mt-2 text-[15px] leading-relaxed text-[var(--color-muted)]">{d}</p>
+          </div>
+        ))}
+      </section>
+    </Frame>
+  );
+}
+
+/* --------------------------------------------------------------- signed in */
 
 function SignedIn() {
   const wallet = useDrawWallet();
   const api = useMemo(() => cardApi(wallet.cardAuth), [wallet.cardAuth]);
+  const desktop = useMedia("(min-width: 1024px)");
   const [card, setCard] = useState<CardSummary | null | undefined>(undefined);
   const [portfolio, setPortfolio] = useState<Portfolio | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -77,43 +161,123 @@ function SignedIn() {
     void refreshPortfolio();
   }, [refresh, refreshPortfolio]);
 
-  // A new card switches on a few minutes after its first load. Vibed has no
-  // event for that, so check every 30 seconds while it's switching on.
+  // A new card switches on a few minutes after its first load, with no event
+  // for it, so check every 30 seconds while it's switching on.
   useEffect(() => {
     if (!card?.switchingOn) return;
     const t = setInterval(() => void refresh(), 30_000);
     return () => clearInterval(t);
   }, [card?.switchingOn, refresh]);
 
+  const onLoaded = useCallback(() => {
+    void refresh();
+    void refreshPortfolio();
+  }, [refresh, refreshPortfolio]);
+
+  if (card === undefined) {
+    return <Frame onSignOut={() => void wallet.logout()}>{error ? <Notice>{error}</Notice> : <Quiet>Loading your card</Quiet>}</Frame>;
+  }
+
+  if (card === null) {
+    return (
+      <Frame onSignOut={() => void wallet.logout()}>
+        {error && <Notice>{error}</Notice>}
+        <GetCard api={api} onIssued={refresh} />
+      </Frame>
+    );
+  }
+
+  const chips = portfolio
+    ? [
+        { label: "Your shares", value: formatUsd(portfolio.totalValueUsd), at: "left-6 top-6", tilt: "-4deg" },
+        { label: "You owe", value: formatUsd(portfolio.debtUsd), at: "right-6 top-10", tilt: "3deg" },
+        { label: "You can load", value: formatUsd(cardRoom(portfolio.availableToSpendUsd)), at: "bottom-6 right-10", tilt: "-2deg" },
+      ]
+    : [];
+
+  const load = (
+    <LoadPanel api={api} card={card} portfolio={portfolio} onStatus={setStatus} onLoaded={onLoaded} onClose={desktop ? undefined : () => setSheet(false)} />
+  );
+
   return (
-    <Shell onSignOut={() => void wallet.logout()}>
-      {error && <p className="mb-6 rounded-[var(--radius-control)] bg-red-50 px-4 py-3 text-[14px] text-[var(--color-danger)]">{error}</p>}
-      {card === undefined && <p className="text-[var(--color-muted)]">Loading your card</p>}
-      {card === null && <GetCard api={api} onIssued={refresh} />}
-      {card && (
-        <>
-          <CardFace card={card} />
-          <Holdings portfolio={portfolio} />
-          <LoadCard api={api} card={card} portfolio={portfolio} onLoaded={() => { void refresh(); void refreshPortfolio(); }} />
-          <CardActions api={api} card={card} onChange={refresh} />
+    <Frame status={status} onSignOut={() => void wallet.logout()}>
+      {error && <Notice>{error}</Notice>}
+      <div className="grid gap-8 pt-4 lg:grid-cols-[1.35fr_1fr] lg:gap-10 lg:pt-8">
+        <div className="min-w-0">
+          <Stage chips={chips}>
+            <CardArt
+              last4={card.last4}
+              frozen={card.frozen}
+              label={card.frozen ? "Frozen" : card.switchingOn ? "Switching on" : "On your card"}
+              amount={card.balanceUsd == null ? "$0.00" : formatUsd(String(card.balanceUsd))}
+            />
+            {card.switchingOn && (
+              <p className="mt-5 text-center text-[13px] text-[var(--color-muted)]">Your card switches on a few minutes after its first load. This page checks for you.</p>
+            )}
+          </Stage>
+
+          {/* On a phone the money figures sit under the card instead of floating. */}
+          {portfolio && (
+            <dl className="mt-5 grid grid-cols-3 gap-2 sm:hidden">
+              {chips.map((c) => (
+                <div key={c.label} className="rounded-2xl bg-[var(--color-surface)] px-3 py-3">
+                  <dt className="text-[11px] text-[var(--color-muted)]">{c.label}</dt>
+                  <dd className="mt-0.5 text-[15px] font-semibold tabular-nums">{c.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          <CardActions api={api} card={card} onChange={refresh} onLoad={desktop ? undefined : () => setSheet(true)} />
+          {!desktop && <div className="mt-10"><Shares portfolio={portfolio} /></div>}
           <Activity api={api} card={card} />
-        </>
+        </div>
+
+        {desktop && (
+          <aside className="space-y-6 lg:sticky lg:top-24 lg:self-start">
+            {load}
+            <Shares portfolio={portfolio} />
+          </aside>
+        )}
+      </div>
+
+      {!desktop && sheet && (
+        <div className="fixed inset-0 z-40">
+          <button aria-label="Close" className="veil absolute inset-0 bg-black/30" onClick={() => setSheet(false)} />
+          <div className="sheet-up absolute inset-x-0 bottom-0 max-h-[92vh] overflow-y-auto rounded-t-[28px] bg-white px-5 pb-8 pt-3 shadow-[var(--shadow-sheet)]">
+            <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--color-line)]" />
+            {load}
+          </div>
+        </div>
       )}
-    </Shell>
+    </Frame>
   );
 }
 
-function GetCard({ api, onIssued }: { api: ReturnType<typeof cardApi>; onIssued: () => void }) {
+function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="mb-6 mt-4 rounded-2xl bg-red-50 px-4 py-3 text-[14px] text-[var(--color-danger)]">{children}</p>;
+}
+
+/** What can land on the card once Vibed's 3% is paid out of what Draw may lend. */
+function cardRoom(availableToSpendUsd: string): string {
+  const room = Math.floor((Number(availableToSpendUsd) / (1 + VIBED_FEE)) * 100) / 100;
+  return String(Math.max(0, Math.min(room, MAX_LOAD)));
+}
+
+/* --------------------------------------------------------------- get card */
+
+function GetCard({ api, onIssued }: { api: Api; onIssued: () => void }) {
   const [phone, setPhone] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const valid = /^\+[1-9]\d{6,14}$/.test(phone.replace(/[\s()-]/g, ""));
+  const clean = phone.replace(/[\s()-]/g, "");
+  const valid = /^\+[1-9]\d{6,14}$/.test(clean);
 
   async function issue() {
     setBusy(true);
     setError(null);
     try {
-      await api.issue(phone.replace(/[\s()-]/g, ""));
+      await api.issue(clean);
       onIssued();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -123,81 +287,50 @@ function GetCard({ api, onIssued }: { api: ReturnType<typeof cardApi>; onIssued:
   }
 
   return (
-    <section>
-      <h1 className="text-[clamp(1.75rem,4vw,2.75rem)] font-semibold leading-tight tracking-tight">
-        Get your card.
-        <span className="block font-normal italic text-[var(--color-muted)]">It works anywhere Visa does.</span>
-      </h1>
-      <p className="mt-4 max-w-md text-[15px] text-[var(--color-muted)]">
-        A virtual Visa you can add to Apple Pay or Google Pay. It costs $20.10, once. No monthly fee.
-      </p>
-      <label className="mt-8 block text-[13px] text-[var(--color-accent)]">Your mobile number</label>
-      <input
-        value={phone}
-        onChange={(e) => setPhone(e.target.value)}
-        inputMode="tel"
-        placeholder="+1 415 555 0123"
-        className="mt-2 w-full max-w-sm rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 py-3 text-[16px] outline-none focus:border-[var(--color-accent)]"
-      />
-      <p className="mt-2 text-[13px] text-[var(--color-muted)]">With the country code. The card issuer needs it for online payment checks.</p>
-      {error && <p className="mt-3 text-[14px] text-[var(--color-danger)]">{error}</p>}
-      <button
-        disabled={!valid || busy}
-        onClick={() => void issue()}
-        className="mt-6 rounded-full bg-[var(--color-accent)] px-6 py-3 text-[15px] font-medium text-white disabled:opacity-40"
-      >
-        {busy ? "Getting your card" : "Get my card"}
-      </button>
-    </section>
-  );
-}
-
-function CardFace({ card }: { card: CardSummary }) {
-  return (
-    <section>
-      <div className="relative aspect-[1.586] w-full max-w-sm overflow-hidden rounded-[18px] bg-[var(--color-accent)] p-6 text-white shadow-[var(--shadow-raise)]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/draw-white.svg" alt="Draw" className="h-6 w-auto" />
-        <div className="absolute bottom-6 left-6 right-6 flex items-end justify-between">
-          <div>
-            <p className="text-[13px] opacity-75">{card.frozen ? "Frozen" : card.switchingOn ? "Switching on" : "Balance"}</p>
-            <p className="text-[28px] font-semibold tabular-nums">{card.balanceUsd == null ? "—" : formatUsd(String(card.balanceUsd))}</p>
-          </div>
-          <p className="text-[15px] tabular-nums opacity-90">{card.last4 ? `•••• ${card.last4}` : ""}</p>
-        </div>
-      </div>
-      {card.switchingOn && (
-        <p className="mt-3 max-w-sm text-[13px] text-[var(--color-muted)]">
-          Your card switches on a few minutes after its first load. This page checks for you.
+    <section className="grid items-center gap-10 pt-6 lg:grid-cols-[1.1fr_1fr] lg:gap-16 lg:pt-12">
+      <Stage>
+        <CardArt last4={null} label="Your card" amount="$0.00" />
+      </Stage>
+      <div>
+        <h1 className="text-[clamp(2rem,4.4vw,3rem)] font-semibold leading-[1.05] tracking-[-0.03em]">
+          Get your <Glyph /> card.
+          <span className="block font-normal italic text-[var(--color-muted)]">It works anywhere Visa does.</span>
+        </h1>
+        <p className="mt-5 max-w-md text-[15px] leading-relaxed text-[var(--color-muted)]">
+          A virtual Visa for Apple Pay, Google Pay and online checkouts. It costs $20.10, once. No monthly fee.
         </p>
-      )}
+        <label htmlFor="phone" className="mt-9 block text-[13px] text-[var(--color-accent)]">Your mobile number</label>
+        <input
+          id="phone"
+          value={phone}
+          onChange={(e) => setPhone(e.target.value)}
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="+1 415 555 0123"
+          className="mt-2 w-full max-w-sm rounded-2xl border border-[var(--color-line)] px-4 py-3.5 text-[17px] outline-none focus:border-[var(--color-accent)] focus-visible:outline-none"
+        />
+        <p className="mt-2 text-[13px] text-[var(--color-muted)]">With the country code. The card issuer uses it for online payment checks.</p>
+        {error && <p className="mt-3 text-[14px] text-[var(--color-danger)]">{error}</p>}
+        <button
+          disabled={!valid || busy}
+          onClick={() => void issue()}
+          className="mt-7 rounded-full bg-[var(--color-accent)] px-7 py-3.5 text-[15px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)] disabled:opacity-40"
+        >
+          {busy ? "Getting your card" : "Get my card"}
+        </button>
+      </div>
     </section>
   );
 }
 
-function Holdings({ portfolio }: { portfolio: Portfolio | null }) {
-  if (!portfolio) return null;
-  return (
-    <dl className="mt-8 grid max-w-sm grid-cols-2 gap-y-2 text-[14px]">
-      <dt className="text-[var(--color-muted)]">Your shares</dt>
-      <dd className="text-right tabular-nums">{formatUsd(portfolio.totalValueUsd)}</dd>
-      <dt className="text-[var(--color-muted)]">You owe</dt>
-      <dd className="text-right tabular-nums">{formatUsd(portfolio.debtUsd)}</dd>
-      <dt className="text-[var(--color-muted)]">You can load up to</dt>
-      <dd className="text-right tabular-nums">{formatUsd(cardRoom(portfolio.availableToSpendUsd))}</dd>
-    </dl>
-  );
-}
+/* ------------------------------------------------------------- load panel */
 
-/** What can land on the card once Vibed's 3% is paid out of what Draw may lend. */
-function cardRoom(availableToSpendUsd: string): string {
-  const room = Math.floor((Number(availableToSpendUsd) / (1 + VIBED_FEE)) * 100) / 100;
-  return String(Math.max(0, Math.min(room, MAX_LOAD)));
-}
-
-function LoadCard({
-  api, card, portfolio, onLoaded,
-}: { api: ReturnType<typeof cardApi>; card: CardSummary; portfolio: Portfolio | null; onLoaded: () => void }) {
+function LoadPanel({
+  api, card, portfolio, onStatus, onLoaded, onClose,
+}: {
+  api: Api; card: CardSummary; portfolio: Portfolio | null;
+  onStatus: (s: string | null) => void; onLoaded: () => void; onClose?: () => void;
+}) {
   const wallet = useDrawWallet();
   const [amount, setAmount] = useState("");
   const [preview, setPreview] = useState<Quote | null>(null);
@@ -206,16 +339,18 @@ function LoadCard({
   const [error, setError] = useState<string | null>(null);
   const [signature, setSignature] = useState<string | null>(null);
   const session = useRef(`load-${crypto.randomUUID()}`);
+  const loading = useRef(false);
 
   const onCard = Number(amount || 0);
   const firstLoad = card.balanceUsd == null || card.switchingOn;
   const min = firstLoad ? 10 : MIN_LOAD;
   const fee = Math.ceil(onCard * VIBED_FEE * 100) / 100;
-  const borrow = onCard + fee;
-  const room = portfolio ? Number(cardRoom(portfolio.availableToSpendUsd)) : Infinity;
-  const valid = onCard >= min && onCard <= Math.min(MAX_LOAD, room);
+  const borrow = Math.round((onCard + fee) * 100) / 100;
+  const room = portfolio ? Number(cardRoom(portfolio.availableToSpendUsd)) : MAX_LOAD;
+  const cap = Math.min(MAX_LOAD, room);
+  const valid = onCard >= min && onCard <= cap && !card.frozen;
+  const busy = phase === "loading" || phase === "waiting";
 
-  // Show what the load does to the user's shares before they commit.
   useEffect(() => {
     if (!valid || !wallet.address) {
       setPreview(null);
@@ -237,25 +372,24 @@ function LoadCard({
           setPreview(null);
           setPreviewError(e instanceof Error ? e.message : String(e));
         });
-    }, 350);
+    }, 300);
     return () => clearTimeout(t);
   }, [valid, borrow, wallet.address]);
 
-  const loading = useRef(false);
-
   async function load() {
-    // One load per confirmation, whatever calls this twice.
     if (loading.current) return;
     loading.current = true;
     setPhase("loading");
     setError(null);
+    const label = formatUsd(String(onCard));
+    onStatus(`Loading ${label}`);
     try {
       const plan = await api.planLoad(card.id, Math.round(onCard * 100), session.current);
       const signed = await wallet.signTransaction(plan.transaction);
       const sent = await submitSigned(signed, plan.buildToken);
       setSignature(sent.signature);
       setPhase("waiting");
-      // The money has left on Solana. Now wait for Vibed to see it and load the card.
+      onStatus(`Adding ${label} to your card`);
       for (let i = 0; i < 40; i += 1) {
         const p = await api.payment(plan.load.paymentId);
         if (p.status === "completed") break;
@@ -266,72 +400,67 @@ function LoadCard({
       }
       setPhase("done");
       setAmount("");
-      session.current = `load-${crypto.randomUUID()}`;
       onLoaded();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setPhase("failed");
-      session.current = `load-${crypto.randomUUID()}`;
     } finally {
+      session.current = `load-${crypto.randomUUID()}`;
       loading.current = false;
+      onStatus(null);
     }
   }
 
-  return (
-    <section className="mt-12 max-w-sm">
-      <h2 className="text-[19px] font-medium">Load your card</h2>
-      <p className="mt-1 text-[14px] text-[var(--color-muted)]">From your shares, in one step. Nothing is sold.</p>
-      <div className="mt-5 flex items-center rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 focus-within:border-[var(--color-accent)]">
-        <span className="text-[22px] text-[var(--color-muted)]">$</span>
-        <input
-          value={amount}
-          onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-          inputMode="decimal"
-          placeholder={String(min)}
-          className="w-full bg-transparent px-2 py-3 text-[22px] tabular-nums outline-none focus-visible:outline-none"
-        />
-      </div>
-      {onCard > 0 && !valid && (
-        <p className="mt-2 text-[13px] text-[var(--color-danger)]">
-          {onCard < min ? `Loads start at $${min}${firstLoad ? " for a new card" : ""}.` : `You can load up to ${formatUsd(String(Math.min(MAX_LOAD, room)))} right now.`}
-        </p>
-      )}
+  const hint =
+    onCard === 0 ? `From $${min}${firstLoad ? " for a new card" : ""} up to ${formatUsd(String(cap))}`
+    : onCard < min ? `Loads start at $${min}`
+    : onCard > cap ? `You can load up to ${formatUsd(String(cap))} right now`
+    : card.frozen ? "Unfreeze your card to load it"
+    : `You borrow ${formatUsd(String(borrow))}, fee included`;
 
-      {valid && (
-        <dl className="mt-5 grid grid-cols-2 gap-y-2 text-[14px]">
+  return (
+    <section className="rounded-[28px] lg:border lg:border-[var(--color-line)] lg:p-7">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[17px] font-medium">Load your card</h2>
+        {onClose && <button onClick={onClose} className="text-[14px] text-[var(--color-muted)]">Close</button>}
+      </div>
+
+      <p className={`mt-8 text-center text-[clamp(3rem,9vw,4.25rem)] font-semibold leading-none tracking-[-0.04em] tabular-nums ${amount ? "" : "text-[var(--color-line)]"}`}>
+        <span className="align-top text-[0.45em] font-medium">$</span>{amount || "0"}
+      </p>
+      <p className={`mt-3 text-center text-[13px] ${onCard > 0 && !valid ? "text-[var(--color-danger)]" : "text-[var(--color-muted)]"}`}>{hint}</p>
+
+      <div className="mt-6">
+        <Keypad value={amount} onChange={setAmount} disabled={busy} />
+      </div>
+
+      {valid && preview && (
+        <dl className="mt-6 grid grid-cols-2 gap-y-2.5 rounded-2xl bg-[var(--color-surface)] p-4 text-[14px]">
           <dt className="text-[var(--color-muted)]">On your card</dt>
           <dd className="text-right tabular-nums">{formatUsd(String(onCard))}</dd>
           <dt className="text-[var(--color-muted)]">Card fee (3%)</dt>
           <dd className="text-right tabular-nums">{formatUsd(String(fee))}</dd>
-          <dt className="text-[var(--color-muted)]">You borrow</dt>
-          <dd className="text-right font-medium tabular-nums">{formatUsd(String(borrow))}</dd>
-          {preview && (
-            <>
-              <dt className="text-[var(--color-muted)]">Shares held as security</dt>
-              <dd className="text-right tabular-nums">{Number(preview.collateral.amountRequired).toFixed(4)} {preview.collateral.symbol}</dd>
-              <dt className="text-[var(--color-muted)]">Interest</dt>
-              <dd className="text-right tabular-nums">{Number(preview.borrow.aprPercent).toFixed(2)}% a year</dd>
-              <dt className="text-[var(--color-muted)]">Sold only if {preview.collateral.symbol.replace(/x$/, "")} falls to</dt>
-              <dd className="text-right tabular-nums">{formatUsd(preview.after.liquidationPriceUsd)}</dd>
-            </>
-          )}
+          <dt className="text-[var(--color-muted)]">Held as security</dt>
+          <dd className="text-right tabular-nums">{Number(preview.collateral.amountRequired).toFixed(4)} {preview.collateral.symbol}</dd>
+          <dt className="text-[var(--color-muted)]">Interest</dt>
+          <dd className="text-right tabular-nums">{Number(preview.borrow.aprPercent).toFixed(2)}% a year</dd>
+          <dt className="text-[var(--color-muted)]">Sold only if {preview.collateral.symbol.replace(/x$/, "")} falls to</dt>
+          <dd className="text-right tabular-nums">{formatUsd(preview.after.liquidationPriceUsd)}</dd>
         </dl>
       )}
-      {previewError && <p className="mt-3 text-[13px] text-[var(--color-danger)]">{previewError}</p>}
+      {previewError && valid && <p className="mt-4 text-[13px] text-[var(--color-danger)]">{previewError}</p>}
 
       <button
-        disabled={!valid || !preview || phase === "loading" || phase === "waiting"}
+        disabled={!valid || !preview || busy}
         onClick={() => setPhase("pin")}
-        className="mt-6 w-full rounded-full bg-[var(--color-accent)] px-6 py-3 text-[15px] font-medium text-white disabled:opacity-40"
+        className="mt-6 w-full rounded-full bg-[var(--color-accent)] py-4 text-[16px] font-medium text-white transition-colors hover:bg-[var(--color-accent-ink)] disabled:opacity-35"
       >
-        {phase === "waiting" ? "Loading your card" : `Load ${valid ? formatUsd(String(onCard)) : "card"}`}
+        {phase === "waiting" ? "Adding it to your card" : phase === "loading" ? "Loading" : `Load ${valid ? formatUsd(String(onCard)) : "card"}`}
       </button>
 
-      {phase === "done" && <p className="mt-3 text-[14px] text-[var(--color-positive)]">Loaded. Your shares are still yours.</p>}
-      {phase === "failed" && error && <p className="mt-3 text-[14px] text-[var(--color-danger)]">{error}</p>}
-      {signature && (
-        <p className="mt-2 truncate text-[12px] text-[var(--color-muted)]">Transaction {signature}</p>
-      )}
+      {phase === "done" && <p className="mt-4 text-center text-[14px] text-[var(--color-positive)]">Loaded. Your shares are still yours.</p>}
+      {phase === "failed" && error && <p className="mt-4 text-center text-[14px] text-[var(--color-danger)]">{error}</p>}
+      {signature && <p className="mt-2 truncate text-center text-[12px] text-[var(--color-muted)]">Transaction {signature}</p>}
 
       <PinSheet
         open={phase === "pin" || phase === "loading"}
@@ -346,8 +475,10 @@ function LoadCard({
   );
 }
 
-function CardActions({ api, card, onChange }: { api: ReturnType<typeof cardApi>; card: CardSummary; onChange: () => void }) {
-  const [details, setDetails] = useState<Awaited<ReturnType<ReturnType<typeof cardApi>["reveal"]>> | null>(null);
+/* ---------------------------------------------------------------- actions */
+
+function CardActions({ api, card, onChange, onLoad }: { api: Api; card: CardSummary; onChange: () => void; onLoad?: () => void }) {
+  const [details, setDetails] = useState<Awaited<ReturnType<Api["reveal"]>> | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -365,22 +496,27 @@ function CardActions({ api, card, onChange }: { api: ReturnType<typeof cardApi>;
     }
   }
 
-  const pill = "rounded-full border border-[var(--color-line)] px-4 py-2 text-[14px] hover:border-[var(--color-ink)] disabled:opacity-40";
+  const pill = "shrink-0 rounded-full bg-[var(--color-surface)] px-4 py-2.5 text-[14px] font-medium transition-colors hover:bg-[var(--color-line)] disabled:opacity-40";
 
   return (
-    <section className="mt-12 max-w-sm">
-      <div className="flex flex-wrap gap-2">
+    <section className="mt-6">
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 lg:mx-0 lg:flex-wrap lg:px-0">
+        {onLoad && (
+          <button className="shrink-0 rounded-full bg-[var(--color-accent)] px-5 py-2.5 text-[14px] font-medium text-white" onClick={onLoad}>
+            Load card
+          </button>
+        )}
         <button className={pill} disabled={!ready || busy} onClick={() => void run(async () => {
           if (details) return setDetails(null);
           const d = await api.reveal(card.id);
           if (d.detailsUrl) window.open(d.detailsUrl, "_blank", "noopener");
           else setDetails(d);
-        })}>{details ? "Hide details" : "Show card details"}</button>
+        })}>{details ? "Hide details" : "Card details"}</button>
         <button className={pill} disabled={!ready || busy} onClick={() => void run(async () => {
           const w = await api.walletLink(card.id);
           if (w.wallet_link) setLink(w.wallet_link);
           else setNote("This card is added by hand: open your wallet app, tap +, and type in the card details.");
-        })}>Add to Apple Pay or Google Pay</button>
+        })}>Add to Apple Pay</button>
         <button className={pill} disabled={busy} onClick={() => void run(async () => {
           await api.freeze(card.id, !card.frozen);
           onChange();
@@ -388,7 +524,7 @@ function CardActions({ api, card, onChange }: { api: ReturnType<typeof cardApi>;
       </div>
 
       {details && (
-        <dl className="mt-5 grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 rounded-[var(--radius-card)] bg-[var(--color-surface)] p-4 text-[14px]">
+        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-8 gap-y-2.5 rounded-2xl bg-[var(--color-surface)] p-5 text-[14px] sm:max-w-md">
           <dt className="text-[var(--color-muted)]">Number</dt>
           <dd className="font-mono tabular-nums">{details.number?.replace(/(\d{4})(?=\d)/g, "$1 ")}</dd>
           <dt className="text-[var(--color-muted)]">Expires</dt>
@@ -400,7 +536,7 @@ function CardActions({ api, card, onChange }: { api: ReturnType<typeof cardApi>;
       )}
       {link && (
         <p className="mt-4 text-[14px]">
-          <a href={link} target="_blank" rel="noopener noreferrer" className="text-[var(--color-accent)] underline">Open on your phone</a>
+          <a href={link} target="_blank" rel="noopener noreferrer" className="font-medium text-[var(--color-accent)] underline underline-offset-4">Open on your phone</a>
           <span className="text-[var(--color-muted)]"> to add the card. The link works once.</span>
         </p>
       )}
@@ -409,54 +545,100 @@ function CardActions({ api, card, onChange }: { api: ReturnType<typeof cardApi>;
   );
 }
 
-function Activity({ api, card }: { api: ReturnType<typeof cardApi>; card: CardSummary }) {
-  const [txs, setTxs] = useState<CardTransaction[]>([]);
-  const [codes, setCodes] = useState<{ code: string; kind: string; receivedAt: string }[]>([]);
+/* ----------------------------------------------------------------- shares */
 
-  useEffect(() => {
-    if (card.switchingOn) return;
-    void api.transactions(card.id).then((r) => setTxs(r.transactions)).catch(() => {});
-    void api.codes(card.id).then((r) => setCodes(r.codes)).catch(() => {});
-  }, [api, card.id, card.balanceUsd, card.switchingOn]);
-
+/**
+ * What's behind the card. One position, one bar: today's price at the right,
+ * the price at which shares would be sold at the left. A single collateral's
+ * sale price is today's price divided by the health factor.
+ */
+function Shares({ portfolio }: { portfolio: Portfolio | null }) {
+  if (!portfolio) return null;
+  const hf = portfolio.healthFactor ? Number(portfolio.healthFactor) : null;
   return (
-    <section className="mt-12 max-w-sm">
-      {codes.length > 0 && (
-        <div className="mb-8 rounded-[var(--radius-card)] bg-[var(--color-accent-bg)] p-4">
-          <p className="text-[13px] text-[var(--color-accent)]">A shop is asking for a code</p>
-          {codes.map((c) => (
-            <p key={c.receivedAt} className="mt-1 text-[22px] font-semibold tabular-nums tracking-widest">{c.code}</p>
-          ))}
-        </div>
-      )}
-      <h2 className="text-[19px] font-medium">Activity</h2>
-      {txs.length === 0 && <p className="mt-2 text-[14px] text-[var(--color-muted)]">Nothing yet.</p>}
-      <ul className="mt-3 divide-y divide-[var(--color-line)]">
-        {txs.map((t) => (
-          <li key={t.id} className="flex justify-between py-3 text-[14px]">
-            <span>
-              {t.type === "topup" ? "Loaded from your shares" : t.description}
-              {t.decline_reason && <span className="block text-[12px] text-[var(--color-danger)]">Declined: {t.decline_reason}</span>}
-            </span>
-            <span className={`tabular-nums ${t.amount_usd > 0 ? "text-[var(--color-positive)]" : ""}`}>
-              {t.amount_usd > 0 ? "+" : "−"}{formatUsd(String(Math.abs(t.amount_usd)))}
-            </span>
-          </li>
-        ))}
-      </ul>
+    <section className="rounded-[28px] bg-[var(--color-surface)] p-6">
+      <h2 className="text-[17px] font-medium">Your shares</h2>
+      {portfolio.positions.length === 0 && <p className="mt-2 text-[14px] text-[var(--color-muted)]">No shares in this wallet yet.</p>}
+      {portfolio.positions.map((p) => {
+        const price = Number(p.priceUsd);
+        const sellAt = hf && hf > 0 && Number(portfolio.debtUsd) > 0 ? price / hf : null;
+        const room = sellAt ? Math.max(0, Math.min(1, 1 - sellAt / price)) : 1;
+        const name = p.symbol.replace(/x$/, "");
+        return (
+          <div key={p.mint} className="mt-5">
+            <div className="flex items-baseline justify-between">
+              <p className="text-[15px] font-medium">{Number(p.amount).toLocaleString(undefined, { maximumFractionDigits: 4 })} {p.symbol}</p>
+              <p className="text-[15px] font-semibold tabular-nums">{formatUsd(p.valueUsd)}</p>
+            </div>
+            {sellAt ? (
+              <>
+                <div className="relative mt-4 h-2 rounded-full bg-white">
+                  <div className="absolute inset-y-0 right-0 rounded-full bg-[var(--color-positive)]" style={{ width: `${room * 100}%` }} />
+                </div>
+                <div className="mt-2 flex justify-between text-[12px] text-[var(--color-muted)]">
+                  <span>Sold at {formatUsd(String(sellAt))}</span>
+                  <span>{name} today {formatUsd(String(price))}</span>
+                </div>
+                <p className="mt-3 text-[13px] text-[var(--color-muted)]">
+                  {name} would have to fall {Math.round(room * 100)}% before any shares are sold.
+                </p>
+              </>
+            ) : (
+              <p className="mt-2 text-[13px] text-[var(--color-muted)]">Nothing borrowed against these yet.</p>
+            )}
+          </div>
+        );
+      })}
     </section>
   );
 }
 
-function Shell({ children, onSignOut }: { children: React.ReactNode; onSignOut?: () => void }) {
+/* --------------------------------------------------------------- activity */
+
+function Activity({ api, card }: { api: Api; card: CardSummary }) {
+  const [txs, setTxs] = useState<CardTransaction[] | null>(null);
+  const [codes, setCodes] = useState<{ code: string; kind: string; receivedAt: string }[]>([]);
+
+  useEffect(() => {
+    if (card.switchingOn) return;
+    void api.transactions(card.id).then((r) => setTxs(r.transactions)).catch(() => setTxs([]));
+    void api.codes(card.id).then((r) => setCodes(r.codes)).catch(() => {});
+  }, [api, card.id, card.balanceUsd, card.switchingOn]);
+
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-6 pb-24">
-      <header className="flex items-center justify-between py-6">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/brand/draw-black.svg" alt="Draw" className="h-5 w-auto" />
-        {onSignOut && <button onClick={onSignOut} className="text-[13px] text-[var(--color-muted)] hover:text-[var(--color-ink)]">Sign out</button>}
-      </header>
-      <div className="pt-10">{children}</div>
-    </main>
+    <section className="mt-12">
+      {codes.length > 0 && (
+        <div className="mb-8 rounded-2xl bg-[var(--color-accent-bg)] p-5">
+          <p className="text-[13px] text-[var(--color-accent)]">A shop is asking for a code</p>
+          {codes.map((c) => (
+            <p key={c.receivedAt} className="mt-1 text-[26px] font-semibold tabular-nums tracking-[0.2em]">{c.code}</p>
+          ))}
+        </div>
+      )}
+      <h2 className="text-[17px] font-medium">Activity</h2>
+      {txs && txs.length === 0 && <p className="mt-3 text-[14px] text-[var(--color-muted)]">Nothing yet. Load your card and it shows up here.</p>}
+      <ul className="mt-3">
+        {(txs ?? []).map((t) => {
+          const topup = t.type === "topup" || t.amount_usd > 0;
+          return (
+            <li key={t.id} className="flex items-center gap-4 border-b border-[var(--color-line)] py-3.5 last:border-0">
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${topup ? "bg-[var(--color-accent-bg)]" : "bg-[var(--color-surface)]"}`}>
+                {topup ? <Glyph className="h-4" /> : <span className="text-[14px] font-semibold text-[var(--color-muted)]">{t.description.slice(0, 1)}</span>}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px]">{topup ? "Loaded from your shares" : t.description}</span>
+                <span className="block text-[12px] text-[var(--color-muted)]">
+                  {new Date(t.date).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                  {t.decline_reason && <span className="text-[var(--color-danger)]"> · Declined: {t.decline_reason}</span>}
+                </span>
+              </span>
+              <span className={`text-[15px] tabular-nums ${topup ? "text-[var(--color-positive)]" : ""}`}>
+                {topup ? "+" : "−"}{formatUsd(String(Math.abs(t.amount_usd)))}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
