@@ -53,3 +53,6 @@ id.json
 # build notes, never shipped
 agent/
 .vercel
+
+# Written by next dev
+apps/web/AGENTS.md
