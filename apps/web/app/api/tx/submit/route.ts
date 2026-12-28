@@ -12,6 +12,9 @@ import { notifyMerchant } from "@/lib/webhooks";
 import { handleApiError, jsonError } from "@/lib/api";
 import { sandboxPayee, vibed } from "@/lib/vibed";
 
+/** Card loads being co-signed right now, by Vibed payment id. */
+const paying = new Set<string>();
+
 export const dynamic = "force-dynamic";
 
 // The route waits up to 45s for confirmation. Without this, a host with a
@@ -89,6 +92,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // A card load pays a one-time Vibed address. Paying it twice would borrow
+    // twice for one load, so only co-sign while Vibed is still waiting for it.
+    if (claims.kind === "card_load" && claims.paymentId) {
+      // Two submits at the same instant would both see "waiting". This catches
+      // that within one server; the status check catches everything after.
+      if (paying.has(claims.paymentId)) {
+        return jsonError(409, "already_paying", "This load is already on its way. Nothing more was charged.");
+      }
+      paying.add(claims.paymentId);
+      setTimeout(() => paying.delete(claims.paymentId!), 120_000);
+      const payment = await vibed().getPayment(claims.paymentId);
+      if (payment.status !== "waiting") {
+        return jsonError(409, "already_paid", "This load has already been paid. Nothing more was charged.");
+      }
+    }
+
     const signed = await coSignTransaction(parsed.data.transaction);
 
     const simulation = await rpc
@@ -150,6 +169,9 @@ export async function POST(request: NextRequest) {
       card = { cardId: claims.cardId, paymentId: claims.paymentId };
       if (outcome === "confirmed" && sandboxPayee()) {
         await vibed().sandbox.pay(claims.paymentId).catch((e: unknown) => console.error("[draw-card:sandbox-pay]", e));
+        // A real card switches on by itself a few minutes after its first
+        // load. The sandbox waits to be told. Harmless on an active card.
+        await vibed().sandbox.activate(claims.cardId).catch(() => {});
       }
     }
 
