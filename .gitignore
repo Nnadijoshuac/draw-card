@@ -1,8 +1,55 @@
-agent/
+# dependencies
 node_modules/
-.env
-.env.local
-.env*.local
+.pnpm-store/
+
+# builds
+# Unanchored patterns match at any depth, and "build/" was quietly excluding
+# the app/api/tx/build route. Keep these rooted.
+/dist/
+packages/*/dist/
 .next/
-.vercel
+out/
+*.tsbuildinfo
+
+# env — every .env file except the example
+.env
+.env.*
+!.env.example
+
+# keys — never commit these
+*.keypair.json
+fee-payer*.json
+keys/
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+
+# os
 .DS_Store
+Thumbs.db
+
+# test output
+coverage/
+
+# surfpool
+.surfpool/
+
+# runtime state written by pnpm reset
+.draw/
+
+# Common Solana keypair file names (review minor 6)
+*-keypair.json
+*keypair*.json
+id.json
+
+# build notes, never shipped
+agent/
+.vercel

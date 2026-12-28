@@ -1,0 +1,15 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# esbuild backs vitest, bigint-buffer speeds up web3.js account decoding.
+# The websocket extras are optional native builds we do not need.
+allowBuilds:
+  # Pulled in transitively by Privy; its postinstall is not needed here.
+  "@reown/appkit": false
+  bigint-buffer: true
+  bufferutil: false
+  esbuild: true
+  # Native module resolver behind the ESLint TypeScript import plugin.
+  unrs-resolver: true
+  utf-8-validate: false
