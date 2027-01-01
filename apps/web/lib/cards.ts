@@ -1,18 +1,26 @@
 import "server-only";
-import type { NextRequest } from "next/server";
+import type { NextRequest, NextResponse } from "next/server";
 import type { Address } from "@solana/kit";
 import { VibedError, type Card } from "@draw-card/vibed";
 import { vibed } from "./vibed";
 import { AUTH_HEADER, checkWalletAuth } from "./walletAuth";
-import { jsonError } from "./api";
+import { jsonError, type ApiError } from "./api";
 
-/** The signed-in wallet, or a ready 401. */
-export async function requireOwner(request: NextRequest) {
+/**
+ * The signed-in wallet, or a ready 401. Typed as a union so a route that
+ * returns `response` after checking `owner` is known to return a response;
+ * without it the production build sees a possible null and refuses to build.
+ */
+type OwnerCheck =
+  | { owner: Address; response: null }
+  | { owner: null; response: NextResponse<ApiError> };
+
+export async function requireOwner(request: NextRequest): Promise<OwnerCheck> {
   const auth = await checkWalletAuth(request.headers.get(AUTH_HEADER));
   if (!auth.ok) {
-    return { owner: null, response: jsonError(401, "sign_in", "Sign in with your wallet to see your card.") } as const;
+    return { owner: null, response: jsonError(401, "sign_in", "Sign in with your wallet to see your card.") };
   }
-  return { owner: auth.owner, response: null } as const;
+  return { owner: auth.owner as Address, response: null };
 }
 
 /**
