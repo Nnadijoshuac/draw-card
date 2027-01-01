@@ -142,6 +142,7 @@ pnpm --filter @draw-card/web dev
 | Symptom | Cause | Fix |
 | :--- | :--- | :--- |
 | `PriceTooOld` from Kamino | Fork oracles went stale | Run `reset` again, keep `refresh --watch` running |
+| `InvalidProgramForExecution`, no logs | surfpool older than Kamino's current program (1.0.0 failed on 1 Jan 2027; 1.12.0 works) | Install the latest surfpool release, then `reset` |
 | `no_address` on a load | Vibed sandbox has no real deposit address | Expected in sandbox; the fork e2e pays a stand-in address |
 | First load fails with `UserSetupRequiredError` | Old build | Fixed on 28 Dec: the load now creates the user's Kamino accounts |
 
