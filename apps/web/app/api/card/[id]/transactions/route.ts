@@ -8,8 +8,9 @@ export const dynamic = "force-dynamic";
 /** GET /api/card/:id/transactions: what the card has been spent on. */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
     const { id } = await ctx.params;
     if (!(await ownedCard(id, owner))) return jsonError(404, "no_card", "We couldn't find that card.");
     const res = await vibed().transactions(id);
