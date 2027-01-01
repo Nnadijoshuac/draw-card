@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
     const { id } = await ctx.params;
     const card = await ownedCard(id, owner);
     if (!card) return jsonError(404, "no_card", "We couldn't find that card.");
