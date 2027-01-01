@@ -38,6 +38,14 @@ const nextConfig: NextConfig = {
     "@orca-so/whirlpools-core",
   ],
 
+  // On the test copy the link people share is the bare address, and the
+  // thing to try is the card, so send them straight there.
+  async redirects() {
+    return process.env.DRAW_TEST_COPY === "true"
+      ? [{ source: "/", destination: "/card", permanent: false }]
+      : [];
+  },
+
   async headers() {
     return [
       {
