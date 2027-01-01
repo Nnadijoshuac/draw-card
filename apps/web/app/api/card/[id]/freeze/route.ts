@@ -11,8 +11,9 @@ const bodySchema = z.object({ frozen: z.boolean() });
 /** POST /api/card/:id/freeze { frozen }: stop or restart spending on the card. */
 export async function POST(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) return jsonError(400, "invalid_request", "Say whether the card should be frozen.");
     const { id } = await ctx.params;
