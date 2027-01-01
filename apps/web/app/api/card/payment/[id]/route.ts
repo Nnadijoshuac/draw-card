@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
  */
 export async function GET(request: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
     const { id } = await ctx.params;
     const payment = (await vibed().getPayment(id)) as Awaited<ReturnType<ReturnType<typeof vibed>["getPayment"]>> & {
       client_ref?: string;
