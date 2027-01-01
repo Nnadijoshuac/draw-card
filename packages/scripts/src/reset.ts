@@ -166,6 +166,10 @@ async function main(): Promise<void> {
     await restartFork();
     await waitForRpc(env.rpcUrl);
     console.log("  fork up");
+    // A brand-new fork has almost no slot history, and the lookup table
+    // program refuses a slot it can't find there ("is not a recent slot").
+    // Fifteen seconds of blocks is enough.
+    await new Promise((r) => setTimeout(r, 15_000));
   }
 
   const { rpc } = createChainClient({ rpcUrl: env.rpcUrl });
