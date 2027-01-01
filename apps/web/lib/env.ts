@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { address, type Address } from "@solana/kit";
 import { SURFNET_RPC_URL, USDC_MINT, allowlistRequired } from "@draw/core";
+import { isTestCopy } from "./testCopy";
 
 /**
  * Environment access, in one place, so a missing variable fails loudly at the
@@ -68,6 +69,10 @@ export const serverEnv = {
    * deploy fails closed. Only the local fork in development may run open.
    */
   get requireAllowlist(): boolean {
+    // The public test copy runs a production build against the local fork,
+    // and the whole point is that strangers can try it. Nothing on the fork
+    // is worth anything, so it may run open. isTestCopy refuses any other chain.
+    if (isTestCopy()) return false;
     return allowlistRequired({ flag: process.env.DRAW_REQUIRE_ALLOWLIST, nodeEnv: process.env.NODE_ENV });
   },
 
