@@ -18,6 +18,9 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_RPC_URL: process.env.NEXT_PUBLIC_RPC_URL ?? "",
     NEXT_PUBLIC_XSTOCK_MINT: process.env.NEXT_PUBLIC_XSTOCK_MINT ?? "",
     NEXT_PUBLIC_USDC_MINT: process.env.NEXT_PUBLIC_USDC_MINT ?? "",
+    // Shows the "test copy" line and turns on the free test shares. The
+    // server checks the chain itself before it gives anything away.
+    NEXT_PUBLIC_DRAW_TEST_COPY: process.env.DRAW_TEST_COPY ?? "",
   },
 
   // Workspace packages ship TypeScript source rather than a build step, so
