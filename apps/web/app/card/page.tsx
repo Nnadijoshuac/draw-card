@@ -20,6 +20,7 @@ import { cardApi, submitSigned, CardApiError, type CardSummary, type CardTransac
 const VIBED_FEE = 0.03;
 const MIN_LOAD = 9;
 const MAX_LOAD = 799;
+const TEST_COPY = process.env.NEXT_PUBLIC_DRAW_TEST_COPY === "true";
 
 type Api = ReturnType<typeof cardApi>;
 type LoadPhase = "idle" | "pin" | "loading" | "waiting" | "done" | "failed";
@@ -66,7 +67,7 @@ function SignedOut({ onSignIn }: { onSignIn: () => void }) {
             <span className="block font-normal italic text-[var(--color-muted)]">Keep every one of them.</span>
           </h1>
           <p className="mt-7 max-w-md text-[17px] leading-relaxed text-[var(--color-muted)]">
-            A Visa card you load by borrowing against the stocks you own. Nothing gets sold. Pay it back when you like.
+            A virtual card you load by borrowing against the stocks you own. Nothing gets sold. Pay it back when you like.
           </p>
           <button onClick={onSignIn} className="mt-10 rounded-full bg-[var(--color-ink)] px-8 py-4 text-[15px] font-medium text-white transition-opacity hover:opacity-85">
             Get started
@@ -140,6 +141,30 @@ function SignedIn() {
     void refreshPortfolio();
   }, [refresh, refreshPortfolio]);
 
+  // On the test copy a new visitor gets test shares, so they can load a card
+  // without owning any. The server only tops up an empty account.
+  const [gift, setGift] = useState<string | null>(null);
+  useEffect(() => {
+    if (!TEST_COPY || !wallet.address) return;
+    const key = `draw-card-test-shares:${wallet.address}`;
+    if (localStorage.getItem(key)) return;
+    void fetch("/api/try", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ owner: wallet.address }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: { funded?: boolean } | null) => {
+        if (!b) return;
+        localStorage.setItem(key, "1");
+        if (b.funded) {
+          setGift("You have 5 test Nvidia shares and $100 of test USDC to try it with.");
+          void refreshPortfolio();
+        }
+      })
+      .catch(() => {});
+  }, [wallet.address, refreshPortfolio]);
+
   useEffect(() => {
     if (card?.id) setStyle(loadStyle(card.id));
   }, [card?.id]);
@@ -168,6 +193,7 @@ function SignedIn() {
     return (
       <Frame right={account}>
         {error && <Notice>{error}</Notice>}
+        {gift && <p className="mt-6 text-[14px] text-[var(--color-accent-ink)]">{gift}</p>}
         <GetCard api={api} onIssued={refresh} />
       </Frame>
     );
@@ -176,6 +202,7 @@ function SignedIn() {
   return (
     <Shell tab={tab} onTab={setTab} status={status} account={account}>
       {error && <Notice>{error}</Notice>}
+      {gift && <p className="mt-6 text-[14px] text-[var(--color-accent-ink)]">{gift}</p>}
       {tab === "home" ? (
         <HomeView card={card} style={style} portfolio={portfolio} activity={activity} onPanel={setPanel} onOpenCard={() => setTab("card")} />
       ) : (
@@ -600,7 +627,8 @@ function cardRoom(availableToSpendUsd: string): string {
 /* --------------------------------------------------------------- get card */
 
 function GetCard({ api, onIssued }: { api: Api; onIssued: () => void }) {
-  const [phone, setPhone] = useState("");
+  // The test card never texts anyone, so the test copy fills a made-up number in.
+  const [phone, setPhone] = useState(TEST_COPY ? "+1 415 555 0123" : "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const clean = phone.replace(/[\s()-]/g, "");
@@ -625,10 +653,10 @@ function GetCard({ api, onIssued }: { api: Api; onIssued: () => void }) {
       <div>
         <h1 className="text-[clamp(2.2rem,4.6vw,3.4rem)] font-semibold leading-[1.04] tracking-[-0.04em]">
           Get your <Glyph /> card.
-          <span className="block font-normal italic text-[var(--color-muted)]">It works anywhere Visa does.</span>
+          <span className="block font-normal italic text-[var(--color-muted)]">Tap to pay, or pay online.</span>
         </h1>
         <p className="mt-5 max-w-md text-[16px] leading-relaxed text-[var(--color-muted)]">
-          A virtual Visa for Apple Pay, Google Pay and online checkouts. $20.10 once, no monthly fee.
+          A virtual card for Apple Pay, Google Pay and online checkouts. $20.10 once, no monthly fee.
         </p>
         <label htmlFor="phone" className="mt-10 block text-[14px] font-medium">Your mobile number</label>
         <input
@@ -640,7 +668,7 @@ function GetCard({ api, onIssued }: { api: Api; onIssued: () => void }) {
           placeholder="+1 415 555 0123"
           className="mt-2 w-full max-w-sm border-b-2 border-[var(--color-line)] bg-transparent py-3 text-[22px] tabular-nums outline-none transition-colors focus:border-[var(--color-ink)] focus-visible:outline-none"
         />
-        <p className="mt-3 text-[13px] text-[var(--color-muted)]">Include the country code. The card issuer texts it for online payment checks.</p>
+        <p className="mt-3 text-[13px] text-[var(--color-muted)]">{TEST_COPY ? "This is a test card, so any number works and nothing is texted." : "Include the country code. The card issuer texts it for online payment checks."}</p>
         {error && <p className="mt-3 text-[14px] text-[var(--color-danger)]">{error}</p>}
         <button
           disabled={!valid || busy}
