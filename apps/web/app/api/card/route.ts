@@ -11,8 +11,9 @@ export const dynamic = "force-dynamic";
 /** GET /api/card: the signed-in wallet's cards, with live balances. */
 export async function GET(request: NextRequest) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
     const { data } = await vibed().listCards(owner);
     const cards = await Promise.all(data.map((c) => vibed().getCard(c.id)));
     return NextResponse.json({
@@ -46,8 +47,9 @@ const issueSchema = z.object({
  */
 export async function POST(request: NextRequest) {
   try {
-    const { owner, response } = await requireOwner(request);
-    if (!owner) return response;
+    const auth = await requireOwner(request);
+    if (auth.response) return auth.response;
+    const { owner } = auth;
 
     if (!canDraw(owner, parseAllowlist(serverEnv.betaAllowlist), { requireAllowlist: serverEnv.requireAllowlist })) {
       return jsonError(403, "not_in_beta", "Draw Card is in a small private beta, and this wallet isn't on the list yet.");
