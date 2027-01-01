@@ -9,7 +9,7 @@ import { isTestCopy } from "@/lib/testCopy";
 
 export const dynamic = "force-dynamic";
 
-// Five shares is about a thousand dollars of Nvidia: enough for a few loads,
+// Five shares is several hundred dollars of Nvidia: enough for a few loads,
 // and small enough that the "how far can it fall" numbers look like a real
 // person's, not a whale's. xStocks use 8 decimals.
 const TEST_SHARES = 500_000_000n;
@@ -33,7 +33,12 @@ export async function POST(request: NextRequest) {
   try {
     const parsed = Body.safeParse(await request.json());
     if (!parsed.success) return jsonError(400, "bad_owner", "An owner address is required.");
-    const owner = address(parsed.data.owner);
+    let owner;
+    try {
+      owner = address(parsed.data.owner);
+    } catch {
+      return jsonError(400, "bad_owner", "That isn't a Solana address.");
+    }
     const { rpc } = chain();
 
     const before = await getPortfolio({
